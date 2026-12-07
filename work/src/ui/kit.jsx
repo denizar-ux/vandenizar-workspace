@@ -70,14 +70,14 @@ export function TimeInput({ value, onChange, id }) {
   );
 }
 
-export function MoneyInput({ value, currency = 'IDR', onChange, id, placeholder = '0' }) {
+export function MoneyInput({ value, currency = 'IDR', onChange, id, placeholder = '0', autoFocus }) {
   const [text, setText] = useState(moneyInput(value, currency));
   const focused = useRef(false);
   useEffect(() => { if (!focused.current) setText(value ? moneyInput(value, currency) : ''); }, [value, currency]);
   return (
     <div class="money-wrap">
       <span class="money-sym">{CURRENCIES[currency]?.symbol || currency}</span>
-      <input id={id} class="input money" inputMode="decimal" value={text} placeholder={placeholder}
+      <input id={id} class="input money" inputMode="decimal" value={text} placeholder={placeholder} autoFocus={autoFocus}
         onFocus={() => (focused.current = true)}
         onInput={(e) => { const t = e.currentTarget.value; setText(t); const v = parseMoney(t, currency); if (!isNaN(v)) onChange(v); }}
         onBlur={() => { focused.current = false; const v = parseMoney(text, currency); if (isNaN(v)) { toast(_t('That amount looks off. Use digits, like 1500000 or 1,5jt.'), { tone: 'warn' }); setText(moneyInput(value, currency)); } else setText(v ? moneyInput(v, currency) : ''); }} />

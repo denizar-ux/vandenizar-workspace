@@ -130,7 +130,7 @@ function SummaryCards({ everything }) {
         <span class="bento-money tnum">{m(sum.profit)}</span>
         <span class="bento-sub">in {m(sum.income)} · out {m(sum.expense)}</span>
       </BentoCard>
-      <BentoCard tint={out.overdueCount ? 'rose' : 'lavender'} icon="receipt" label="Still owed" href="#/invoices?filter=open">
+      <BentoCard tint={out.overdueCount ? 'rose' : 'lavender'} icon="receipt" label="Still owed" href="#/invoices?status=open">
         <span class="bento-money tnum">{m(out.total)}</span>
         <span class="bento-sub">{out.overdueCount ? out.overdueCount + ' overdue' : out.count ? out.count + ' open' : 'all clear'}</span>
       </BentoCard>

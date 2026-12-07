@@ -43,7 +43,7 @@ export function FinancePage() {
         <div class="bento t-sage"><span class="bento-label">In</span><span class="bento-money tnum">{m(sum.income)}</span><span class="bento-sub">{sum.rows.filter((r) => r.kind === 'income').length} payment{sum.rows.filter((r) => r.kind === 'income').length === 1 ? '' : 's'}</span></div>
         <div class="bento t-peach"><span class="bento-label">Out</span><span class="bento-money tnum">{m(sum.expense)}</span><span class="bento-sub">{sum.rows.filter((r) => r.kind === 'expense').length} expense{sum.rows.filter((r) => r.kind === 'expense').length === 1 ? '' : 's'}</span></div>
         <div class="bento fin-profit"><span class="bento-label">Profit</span><span class="bento-money tnum">{m(sum.profit)}</span><span class="bento-sub">{sum.income > 0 ? Math.round((sum.profit / sum.income) * 100) + '% margin' : 'nothing in yet'}</span></div>
-        <a class="bento t-rose" href="#/invoices?filter=open"><span class="bento-label">Still owed</span><span class="bento-money tnum">{m(out.total)}</span><span class="bento-sub">{out.overdueCount ? out.overdueCount + ' overdue' : out.count ? out.count + ' open invoice' + (out.count === 1 ? '' : 's') : 'all clear'}</span></a>
+        <a class="bento t-rose" href="#/invoices?status=open"><span class="bento-label">Still owed</span><span class="bento-money tnum">{m(out.total)}</span><span class="bento-sub">{out.overdueCount ? out.overdueCount + ' overdue' : out.count ? out.count + ' open invoice' + (out.count === 1 ? '' : 's') : 'all clear'}</span></a>
       </div>
 
       <div class="two-col fin-layout">
@@ -112,15 +112,17 @@ function MoneySheet({ rec, preset = {}, close }) {
   const set = (ch) => setX({ ...x, ...ch });
   const project = x.projectId ? get('pmProjects', x.projectId) : null;
   const blockedIncome = x.kind === 'income' && x.projectId && M.projectHasInvoice(x.projectId);
-  const save = () => {
+  const save = (again) => {
     const amount = Math.round(+x.amount || 0);
     if (amount <= 0) return toast('Enter an amount above zero.', { tone: 'warn' });
     if (!x.date) return toast('Pick the date.', { tone: 'warn' });
     if (x.kind === 'expense' && !x.category) return toast('Pick a category.', { tone: 'warn' });
     if (blockedIncome) return toast('That project has an invoice. Mark the invoice paid instead.', { tone: 'warn' });
     M.saveLedger({ ...x, amount, currency: cur, clientId: project?.clientId || null });
-    close();
     toast(rec ? 'Saved' : x.kind === 'income' ? 'Income recorded' : 'Expense recorded');
+    // After a shoot there is rarely just one. Keep the sheet, the date and the project.
+    if (again) { setX({ ...x, id: undefined, amount: '', note: '' }); const el = document.getElementById('fx-amt'); if (el) { el.value = ''; el.focus(); } return; }
+    close();
   };
   const del = async () => {
     if (!rec) return;
@@ -134,7 +136,7 @@ function MoneySheet({ rec, preset = {}, close }) {
         <button class={'chip' + (x.kind === 'income' ? ' on' : '')} onClick={() => set({ kind: 'income' })}>In</button>
       </div>
       <SheetBody><div class="form">
-        <Field label="Amount" htmlFor="fx-amt"><MoneyInput id="fx-amt" value={x.amount} currency={cur} onChange={(v) => set({ amount: v })} /></Field>
+        <Field label="Amount" htmlFor="fx-amt"><MoneyInput id="fx-amt" value={x.amount} currency={cur} onChange={(v) => set({ amount: v })} autoFocus={!rec} /></Field>
         {x.kind === 'expense' ? (
           <Field label="Category" hint="Required, so the totals stay readable."><Chips options={M.EXPENSE_CATEGORIES} value={x.category} onChange={(v) => set({ category: v })} /></Field>
         ) : (
@@ -150,7 +152,11 @@ function MoneySheet({ rec, preset = {}, close }) {
         {blockedIncome && <div class="status-banner t-rose"><Icon name="alert" size={18} /><div class="grow">That project already has an invoice. Mark the invoice paid so the payment is counted once.</div></div>}
         <Field label="Note" htmlFor="fx-note"><TextInput id="fx-note" value={x.note} onInput={(v) => set({ note: v })} placeholder="e.g. 2 light kits, one day" /></Field>
       </div></SheetBody>
-      <SheetFoot>{rec ? <button class="btn ghost danger" onClick={del}>Delete</button> : <button class="btn ghost" onClick={close}>Cancel</button>}<button class="btn primary" onClick={save}>{rec ? 'Save' : 'Record'}</button></SheetFoot>
+      <SheetFoot>
+        {rec ? <button class="btn ghost danger" onClick={del}>Delete</button> : <button class="btn ghost" onClick={close}>Cancel</button>}
+        {!rec && <button class="btn outline" onClick={() => save(true)}>Save &amp; add another</button>}
+        <button class="btn primary" onClick={() => save(false)}>{rec ? 'Save' : 'Record'}</button>
+      </SheetFoot>
     </>
   );
 }
