@@ -49,6 +49,20 @@ it('puts two jobs of one client in two different columns', () => {
   expect(text).toContain('Proposal');
   expect(text).toContain('Rp 12.000.000');
 });
+it('keeps a client in the pipeline when its only project is in-house', () => {
+  put('pmProjects', { id: 'p9', name: 'In-house edit', clientId: 'c2', stage: 'editing', categoryId: 'personal', billing: false });
+  const text = mount(ClientsPage);
+  expect(text).toContain('Lead only');
+  expect(text).not.toContain('In-house edit');
+});
+it('shows what a delivered job is worth even when the invoice is unpaid', () => {
+  put('invoices', { id: 'i2', number: 'INV-2026-0084', clientId: 'c1', projectId: 'p4', currency: 'IDR', date: '2026-11-17', dueDate: '2026-12-01', sentAt: Date.now(), items: [{ id: 'it2', title: 'Shoot', qty: 1, rate: 2200000 }] });
+  put('pmProjects', { id: 'p4', name: 'Shot only', clientId: 'c1', stage: 'delivered', categoryId: 'freelance' });
+  const d = M.pipelineDeals().find((x) => x.project && x.project.id === 'p4');
+  expect(d.column).toBe('done');
+  expect(M.dealValue(d)).toBe(2200000);
+  expect(M.dealOverdue(d)).toBe(true);
+});
 it('values a job from its invoice once one exists, and from the estimate before that', () => {
   put('pmProjects', { id: 'p3', name: 'Lookbook', clientId: 'c2', stage: 'lead', categoryId: 'freelance', value: 5000000 });
   const deals = M.pipelineDeals();

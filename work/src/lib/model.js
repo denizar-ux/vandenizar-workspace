@@ -569,7 +569,7 @@ export function pipelineDeals() {
   }));
   for (const c of liveClients()) {
     if (c.archived) continue;
-    if (projects.some((p) => p.clientId === c.id)) continue;
+    if (projects.some((p) => p.clientId === c.id && projectBilling(p))) continue;
     deals.push({ key: 'c:' + c.id, project: null, client: c, column: clientStage(c) });
   }
   return deals;
@@ -578,7 +578,7 @@ export function pipelineDeals() {
 export function dealValue(d) {
   if (d.project) {
     const m = projectMoney(d.project.id);
-    if (d.column === 'done') return m.paid;
+    if (d.column === 'done') return m.paid || m.invoiced;
     return m.invoiced || Math.round(+d.project.value || 0);
   }
   return Math.round(+d.client?.value || 0);
