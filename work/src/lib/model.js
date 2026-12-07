@@ -589,3 +589,84 @@ export function dealOverdue(d) {
 }
 export const setClientStage = (id, stage) => patch('clients', id, { stage });
 export const setClientStep = (id, step) => patch('clients', id, { step, stage: 'prospect' });
+
+// ---------- chasing an unpaid invoice ----------
+export const DONE_WINDOW_DAYS = 60;
+export const invoicePhone = (inv) => (get('clients', inv.clientId)?.phone || inv.clientSnapshot?.phone || '').trim();
+export function waLink(phone, text) {
+  const digits = String(phone || '').replace(/\D/g, '').replace(/^0/, '62');
+  if (digits.length < 8) return '';
+  return 'https://wa.me/' + digits + '?text=' + encodeURIComponent(text);
+}
+// Written the way he would type it himself: short, no begging, asks for one thing.
+export function chaseText(inv) {
+  const c = calcInvoice(inv);
+  const who = get('clients', inv.clientId)?.pic || inv.clientSnapshot?.pic || '';
+  const amount = fmtMoneyPlain(Math.max(0, c.balance), inv.currency);
+  const late = inv.dueDate ? diffDays(today(), inv.dueDate) : 0;
+  const when = inv.dueDate ? (late > 0 ? 'jatuh tempo ' + fmtDateId(inv.dueDate) : 'jatuh tempo ' + fmtDateId(inv.dueDate)) : '';
+  return [
+    'Halo' + (who ? ' ' + who : '') + ', mau follow up invoice ' + inv.number + ' sebesar ' + amount + (when ? ', ' + when : '') + '.',
+    'Kalau sudah ditransfer, boleh minta tolong kirim buktinya? Makasih.',
+  ].join('\n\n');
+}
+export function markChased(id) {
+  const inv = get('invoices', id);
+  if (!inv) return null;
+  return patch('invoices', id, { lastChasedAt: Date.now(), chaseCount: (+inv.chaseCount || 0) + 1 });
+}
+const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+export const fmtDateId = (iso) => { if (!iso) return ''; const [y, m, d] = iso.split('-'); return +d + ' ' + MONTHS_ID[+m - 1] + ' ' + y; };
+export function fmtMoneyPlain(minor, currency = 'IDR') {
+  const dec = currency === 'IDR' ? 0 : 2;
+  const v = (Math.round(+minor) || 0) / 10 ** dec;
+  return (currency === 'IDR' ? 'Rp ' : currency + ' ') + v.toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+}
+
+// ---------- per-client recap ----------
+export function clientRecap(cid) {
+  const projects = liveProjects().filter((p) => p.clientId === cid && !p.archived);
+  const billing = projects.filter(projectBilling);
+  const running = billing.filter((p) => dealColumn(p) === 'deal').length;
+  const prospect = billing.filter((p) => dealColumn(p) === 'prospect').length;
+  const done = billing.filter((p) => dealColumn(p) === 'done').length;
+  const m = clientMoney(cid);
+  const dates = liveInvoices().filter((i) => i.clientId === cid).map((i) => i.date).filter(Boolean).sort();
+  return { jobs: billing.length, running, prospect, done, invoiced: m.invoiced, paid: m.paid, outstanding: m.outstanding, first: dates[0] || null, last: dates[dates.length - 1] || null };
+}
+export function clientRecaps() {
+  return liveClients().filter((c) => !c.archived)
+    .map((c) => ({ client: c, ...clientRecap(c.id) }))
+    .sort((a, b) => b.outstanding - a.outstanding || b.paid - a.paid || a.client.name.localeCompare(b.client.name));
+}
+
+// ---------- month close ----------
+export function financeCsv(mk) {
+  const rows = financeRows(mk);
+  const esc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['Date', 'Type', 'Title', 'Category', 'Project', 'Client', 'Source', 'Amount'];
+  const body = rows.map((r) => [
+    r.date, r.kind === 'income' ? 'In' : 'Out', r.title, r.category || '',
+    r.projectId ? (get('pmProjects', r.projectId)?.name || '') : '',
+    r.clientId ? clientName(r.clientId) : '',
+    r.fromInvoice ? 'invoice' : 'manual',
+    (r.kind === 'income' ? '' : '-') + (Math.round(r.amount) || 0),
+  ].map(esc).join(','));
+  const s = financeSummary(mk);
+  const o = outstanding();
+  body.push('', [esc('Summary'), esc('In'), esc(s.income), esc('Out'), esc(s.expense), esc('Profit'), esc(s.profit), esc('Still owed'), esc(o.total)].join(','));
+  return head.map(esc).join(',') + '\n' + body.join('\n') + '\n';
+}
+export function monthSummaryText(mk) {
+  const s = financeSummary(mk);
+  const o = outstanding();
+  const label = mk ? MONTHS_ID[+mk.slice(5, 7) - 1] + ' ' + mk.slice(0, 4) : 'Semua waktu';
+  const m = (v) => fmtMoneyPlain(v, baseCurrency());
+  return [
+    label,
+    'Masuk ' + m(s.income),
+    'Keluar ' + m(s.expense),
+    'Profit ' + m(s.profit),
+    'Belum dibayar ' + m(o.total) + (o.overdueCount ? ' (' + o.overdueCount + ' overdue)' : ''),
+  ].join('\n');
+}

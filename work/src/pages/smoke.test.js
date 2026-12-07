@@ -3,7 +3,7 @@
 import { h, render } from 'preact';
 // jsdom has no matchMedia; the desktop/phone switch asks for it.
 if (!window.matchMedia) window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-import { resetForTests, put } from '../lib/db.js';
+import { resetForTests, put, get } from '../lib/db.js';
 import { TodayPage } from './today.jsx';
 import { FinancePage } from './finance.jsx';
 import { ClientsPage, ClientDetail } from './clients.jsx';
@@ -79,4 +79,38 @@ it('shows project spend read-only on the billing tab', async () => {
   expect(host.textContent).toContain('Spend on this project');
   expect(host.textContent).toContain('2 light kits');
   expect(host.textContent).toContain('Shown here, not edited here.');
+});
+
+it('recaps a client: jobs, how they are going, and the money', () => {
+  put('pmProjects', { id: 'p5', name: 'Second job', clientId: 'c1', stage: 'lead', categoryId: 'freelance', value: 3000000 });
+  const r = M.clientRecap('c1');
+  expect(r.jobs).toBe(2);
+  expect(r.prospect).toBe(1);
+  expect(r.paid).toBe(2000000);
+});
+it('switches the client page to the recap table', async () => {
+  const host = mountHost(ClientsPage);
+  await clickText(host, 'Recap');
+  expect(host.textContent).toContain('Still owed');
+  expect(host.textContent).toContain('NAQA ID');
+  expect(host.textContent).toContain('Total');
+});
+it('writes a CSV of the month and a summary worth pasting', () => {
+  const csv = M.financeCsv('2026-12');
+  expect(csv.split('\n')[0]).toContain('Amount');
+  expect(csv).toContain('INV-2026-0085');
+  expect(csv).toContain('2 light kits');
+  expect(M.monthSummaryText('2026-12')).toContain('Belum dibayar');
+});
+it('builds a WhatsApp link and records that the invoice was chased', () => {
+  put('clients', { id: 'c1', name: 'NAQA ID', pic: 'Rani', phone: '0812 3456 7890' });
+  const inv = get('invoices', 'i1');
+  expect(M.waLink(M.invoicePhone(inv), 'hi')).toContain('wa.me/628123456789');
+  expect(M.chaseText(inv)).toContain('INV-2026-0085');
+  M.markChased('i1');
+  expect(get('invoices', 'i1').chaseCount).toBe(1);
+});
+it('refuses to build a link from a phone number that is not there', () => {
+  expect(M.waLink('', 'hi')).toBe('');
+  expect(M.waLink('08', 'hi')).toBe('');
 });

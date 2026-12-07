@@ -126,9 +126,9 @@ function SummaryCards({ everything }) {
       <div class="tb-today">
         <BentoCard tint={overdue ? 'peach' : 'cyan'} icon="flag" label={overdue ? 'Deadline · ' + overdue + ' late' : 'Deadline this week'} value={soon + overdue} href="#/work/tasks?view=upcoming" />
       </div>
-      <BentoCard tint="butter" icon="wallet" label={'Profit ' + fmtMonthShort(mk + '-01')} href="#/finance">
-        <span class="bento-money tnum">{m(sum.profit)}</span>
-        <span class="bento-sub">in {m(sum.income)} · out {m(sum.expense)}</span>
+      <BentoCard tint="butter" icon="wallet" label={(sum.expense > 0 ? 'Profit ' : 'Money in ') + fmtMonthShort(mk + '-01')} href="#/finance">
+        <span class="bento-money tnum">{m(sum.expense > 0 ? sum.profit : sum.income)}</span>
+        <span class="bento-sub">{sum.expense > 0 ? 'in ' + m(sum.income) + ' · out ' + m(sum.expense) : 'no expense logged yet'}</span>
       </BentoCard>
       <BentoCard tint={out.overdueCount ? 'rose' : 'lavender'} icon="receipt" label="Still owed" href="#/invoices?status=open">
         <span class="bento-money tnum">{m(out.total)}</span>

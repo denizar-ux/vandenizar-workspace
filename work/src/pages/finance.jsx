@@ -1,14 +1,15 @@
 // Business money only: what the freelance work brought in, what it cost, what is still owed.
 // Personal spending has no place here.
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon.jsx';
 import { PageHeader, AddBtn, pickProject } from '../ui/parts.jsx';
-import { Field, DateInput, MoneyInput, TextInput, Chips, Select, Segmented, Empty } from '../ui/kit.jsx';
+import { Field, DateInput, MoneyInput, TextInput, Chips, Select, Segmented, Empty, copyText, fileToImage, openImagePreview } from '../ui/kit.jsx';
 import { openOverlay, toast, confirmDialog, SheetHead, SheetBody, SheetFoot, useMedia, DESKTOP_Q } from '../ui/overlay.jsx';
 import { navigate } from '../lib/router.js';
 import { get, useStore } from '../lib/db.js';
 import { today, fmtShort, fmtMonth, monthKey } from '../lib/date.js';
 import { fmtMoney } from '../lib/money.js';
+import { saveFile, saveMessage } from '../lib/files.js';
 import * as M from '../lib/model.js';
 
 export function FinancePage() {
@@ -32,6 +33,10 @@ export function FinancePage() {
     <div class="page">
       <PageHeader title="Finance." sub="Freelance money only. Personal spending stays out of here."
         actions={<AddBtn label="Record money" onClick={() => openExpenseSheet()} />} />
+      <div class="row gap-8 wrap">
+        <button class="btn sm outline" onClick={() => copyText(M.monthSummaryText(mk), 'Month summary copied')}><Icon name="copy" size={15} />Copy the month</button>
+        <button class="btn sm outline" onClick={async () => { const r = await saveFile('vandenizar-' + mk + '.csv', M.financeCsv(mk), 'text/csv'); const [msg, tone] = saveMessage(r, 'Saved vandenizar-' + mk + '.csv'); toast(msg, { tone }); }}><Icon name="download" size={15} />Export CSV</button>
+      </div>
 
       {months.length > 1 && (
         <div class="chips scroll" role="group" aria-label="Month">
@@ -108,7 +113,8 @@ export function openIncomeSheet(preset) { openOverlay((close) => <MoneySheet rec
 
 function MoneySheet({ rec, preset = {}, close }) {
   const cur = M.baseCurrency();
-  const [x, setX] = useState(() => (rec ? { ...rec } : { kind: 'expense', date: today(), amount: '', category: '', projectId: null, note: '', method: '', ...preset }));
+  const fileRef = useRef(null);
+  const [x, setX] = useState(() => (rec ? { ...rec } : { kind: 'expense', date: today(), amount: '', category: '', projectId: null, note: '', method: '', receipt: '', ...preset }));
   const set = (ch) => setX({ ...x, ...ch });
   const project = x.projectId ? get('pmProjects', x.projectId) : null;
   const blockedIncome = x.kind === 'income' && x.projectId && M.projectHasInvoice(x.projectId);
@@ -121,7 +127,7 @@ function MoneySheet({ rec, preset = {}, close }) {
     M.saveLedger({ ...x, amount, currency: cur, clientId: project?.clientId || null });
     toast(rec ? 'Saved' : x.kind === 'income' ? 'Income recorded' : 'Expense recorded');
     // After a shoot there is rarely just one. Keep the sheet, the date and the project.
-    if (again) { setX({ ...x, id: undefined, amount: '', note: '' }); const el = document.getElementById('fx-amt'); if (el) { el.value = ''; el.focus(); } return; }
+    if (again) { setX({ ...x, id: undefined, amount: '', note: '', receipt: '' }); const el = document.getElementById('fx-amt'); if (el) { el.value = ''; el.focus(); } return; }
     close();
   };
   const del = async () => {
@@ -151,6 +157,19 @@ function MoneySheet({ rec, preset = {}, close }) {
         </Field>
         {blockedIncome && <div class="status-banner t-rose"><Icon name="alert" size={18} /><div class="grow">That project already has an invoice. Mark the invoice paid so the payment is counted once.</div></div>}
         <Field label="Note" htmlFor="fx-note"><TextInput id="fx-note" value={x.note} onInput={(v) => set({ note: v })} placeholder="e.g. 2 light kits, one day" /></Field>
+        <Field label="Receipt" hint="A photo beats remembering. Kept inside the app, shrunk before it is saved.">
+          {x.receipt
+            ? <div class="row gap-8">
+                <button type="button" class="receipt-thumb" aria-label="Preview receipt" onClick={() => openImagePreview(x.receipt, { title: 'Receipt', onRemove: () => set({ receipt: '' }) })}><img src={x.receipt} alt="" /></button>
+                <button type="button" class="btn sm ghost" onClick={() => set({ receipt: '' })}>Remove</button>
+              </div>
+            : <button type="button" class="pipe-add" onClick={() => fileRef.current && fileRef.current.click()}><Icon name="image" size={16} />Add a photo of the receipt</button>}
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => {
+            const f = e.currentTarget.files[0]; e.currentTarget.value = '';
+            if (!f) return;
+            try { set({ receipt: await fileToImage(f, 1100, 0.7) }); } catch { toast('Could not read that image. Try a JPG or PNG.', { tone: 'warn' }); }
+          }} />
+        </Field>
       </div></SheetBody>
       <SheetFoot>
         {rec ? <button class="btn ghost danger" onClick={del}>Delete</button> : <button class="btn ghost" onClick={close}>Cancel</button>}

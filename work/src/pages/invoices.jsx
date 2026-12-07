@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon.jsx';
-import { Field, TextInput, TextArea, Select, DateInput, MoneyInput, NumberInput, Chips, Empty, Segmented } from '../ui/kit.jsx';
+import { Field, TextInput, TextArea, Select, DateInput, MoneyInput, NumberInput, Chips, Empty, Segmented, copyText } from '../ui/kit.jsx';
 import { openOverlay, openMenu, toast, confirmDialog, SheetHead, SheetBody, SheetFoot, useMedia, DESKTOP_Q } from '../ui/overlay.jsx';
 import { PageHeader, BackBar, AddBtn, InvoicePill } from '../ui/parts.jsx';
 import { navigate, back } from '../lib/router.js';
 import { get, all, put, patch, remove, uid, useStore } from '../lib/db.js';
-import { today, addDays, fmtShort, fmtFull, isoOf } from '../lib/date.js';
+import { today, addDays, diffDays, fmtShort, fmtFull, isoOf } from '../lib/date.js';
 import { fmtMoney, CURRENCIES } from '../lib/money.js';
 import { saveFile, saveMessage, loadJsPdf } from '../lib/files.js';
 import * as M from '../lib/model.js';
@@ -145,6 +145,29 @@ export function InvoicesPage({ query }) {
   );
 }
 
+// Chasing is the whole job of an unpaid invoice, so it gets its own row instead of a menu entry.
+function ChaseBar({ inv, calc }) {
+  const phone = M.invoicePhone(inv);
+  const text = M.chaseText(inv);
+  const link = M.waLink(phone, text);
+  const late = inv.dueDate ? diffDays(today(), inv.dueDate) : 0;
+  const chased = inv.lastChasedAt ? isoOf(inv.lastChasedAt) : null;
+  const sinceChase = chased ? diffDays(today(), chased) : null;
+  return (
+    <div class={'chase ' + (late > 0 ? 't-rose' : 't-butter')}>
+      <div class="chase-main">
+        <b>{late > 0 ? fmtMoney(calc.balance, inv.currency) + ' late by ' + late + ' day' + (late === 1 ? '' : 's') : fmtMoney(calc.balance, inv.currency) + ' still owed'}</b>
+        <span class="chase-sub">{chased ? 'Last chased ' + (sinceChase === 0 ? 'today' : sinceChase + ' day' + (sinceChase === 1 ? '' : 's') + ' ago') + (inv.chaseCount > 1 ? ' · ' + inv.chaseCount + ' times' : '') : 'Not chased yet'}</span>
+      </div>
+      {link
+        ? <a class="btn primary" href={link} target="_blank" rel="noopener noreferrer" onClick={() => { M.markChased(inv.id); toast('WhatsApp opened with the message ready. Marked as chased.'); }}><Icon name="chat" size={16} />Chase on WhatsApp</a>
+        : <button class="btn outline" onClick={() => copyText(text, 'Message copied')}><Icon name="copy" size={16} />Copy message</button>}
+      <button class="btn ghost" onClick={() => copyText(text, 'Message copied')}>Copy text</button>
+      {chased && <button class="btn ghost" onClick={() => { patch('invoices', inv.id, { lastChasedAt: null, chaseCount: 0 }); toast('Chase history cleared'); }}>Reset</button>}
+    </div>
+  );
+}
+
 function openPaymentSheet(inv, payment) { openOverlay((close) => <PaymentSheet inv={inv} payment={payment} close={close} />, { kind: 'sheet' }); }
 function PaymentSheet({ inv, payment, close }) {
   const c = M.calcInvoice(inv);
@@ -244,6 +267,7 @@ export function InvoiceEditor({ id }) {
         <button class="btn outline" onClick={() => openPreview(inv)}><Icon name="eye" size={16} />{c.status === 'draft' ? 'Preview draft' : 'Preview'}</button>
         <button class="btn outline" onClick={() => downloadPdf(inv)}><Icon name="download" size={16} />PDF</button>
       </div>
+      {c.status !== 'draft' && c.balance > 0 && <ChaseBar inv={inv} calc={c} />}
       <div class="two-col">
         <div class="stack">
           <section class="block">

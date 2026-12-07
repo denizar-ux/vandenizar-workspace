@@ -157,14 +157,14 @@ export function Check({ checked, onChange, label, size = 'md', tone }) {
 }
 
 // Checklist editor: used for shotlist, production checklist, deliverables
-export async function fileToImage(file, max = 1400) {
+export async function fileToImage(file, max = 1400, quality = 0.84) {
   const url = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); });
   const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
   const k = Math.min(1, max / Math.max(img.width, img.height));
   const cv = document.createElement('canvas');
   cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
   cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-  return cv.toDataURL('image/jpeg', 0.84);
+  return cv.toDataURL('image/jpeg', quality);
 }
 export function openImagePreview(src, { title, onReplace, onRemove } = {}) {
   openOverlay((close) => (

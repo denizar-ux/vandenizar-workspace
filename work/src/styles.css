@@ -1020,3 +1020,11 @@ a.bento:active { transform: scale(.985); }
   .fin-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pipe { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
 }
+
+/* chasing an unpaid invoice */
+.chase { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-radius: var(--radius-md); padding: 14px 16px; margin-top: 4px; }
+.chase-main { display: flex; flex-direction: column; gap: 2px; margin-right: auto; min-width: 180px; }
+.chase-main b { font-weight: 550; font-size: 15px; }
+.chase-sub { font-size: 12.5px; color: var(--ink-2); }
+.receipt-thumb { width: 64px; height: 64px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); flex: none; }
+.receipt-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }

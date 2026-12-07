@@ -5,7 +5,7 @@ import { openOverlay, openMenu, toast, confirmDialog, SheetHead, SheetBody, Shee
 import { PageHeader, BackBar, AddBtn, StagePill, InvoicePill, workspaceLabel } from '../ui/parts.jsx';
 import { navigate, back } from '../lib/router.js';
 import { get, put, patch, remove, uid, useStore } from '../lib/db.js';
-import { fmtShort, fmtFull, isoOf } from '../lib/date.js';
+import { fmtShort, fmtFull, isoOf, today, diffDays } from '../lib/date.js';
 import { fmtMoney } from '../lib/money.js';
 import * as M from '../lib/model.js';
 import { openProjectSheet } from './projects.jsx';
@@ -48,17 +48,26 @@ function ClientSheet({ id, onSaved, close }) {
 export function ClientsPage() {
   useStore();
   const [q, setQ] = useState('');
-  const [arch, setArch] = useState(false);
+  const [view, setView] = useState('pipeline');
+  const [allDone, setAllDone] = useState(false);
   const cur = M.settings().defaultCurrency;
 
-  if (arch) return <ArchivedClients q={q} setQ={setQ} arch={arch} setArch={setArch} />;
+  if (view === 'archived') return <ArchivedClients q={q} setQ={setQ} view={view} setView={setView} />;
+  if (view === 'recap') return <ClientRecap q={q} setQ={setQ} view={view} setView={setView} cur={cur} />;
 
   let deals = M.pipelineDeals();
   if (q.trim()) {
     const t = q.toLowerCase();
     deals = deals.filter((d) => [d.client?.name, d.client?.pic, d.client?.email, d.client?.phone, d.project?.name].some((x) => (x || '').toLowerCase().includes(t)));
   }
-  const cols = M.CLIENT_STAGES.map((st) => ({ ...st, items: deals.filter((d) => d.column === st.id).sort((a, b) => (M.dealValue(b) - M.dealValue(a))) }));
+  // Done would pile up for ever, so it shows the recent stretch and says how many it is holding back.
+  const recent = (d) => {
+    if (d.column !== 'done' || allDone) return true;
+    const when = d.project && (d.project.completedAt ? isoOf(d.project.completedAt) : d.project.deadlineDate || d.project.shootDate);
+    return !when || diffDays(today(), when) <= M.DONE_WINDOW_DAYS;
+  };
+  const hiddenDone = deals.filter((d) => d.column === 'done' && !recent(d)).length;
+  const cols = M.CLIENT_STAGES.map((st) => ({ ...st, items: deals.filter((d) => d.column === st.id && recent(d)).sort((a, b) => (M.dealValue(b) - M.dealValue(a))) }));
 
   return (
     <div class="page">
@@ -66,7 +75,7 @@ export function ClientsPage() {
         actions={<AddBtn label="New client" onClick={() => openClientSheet()} />} />
       <div class="row gap-8">
         <div class="search-box grow"><Icon name="search" size={17} /><input id="cl-q" value={q} placeholder="Search client, PIC, project" onInput={(e) => setQ(e.currentTarget.value)} /></div>
-        <Segmented options={[{ id: false, label: 'Active' }, { id: true, label: 'Archived' }]} value={arch} onChange={setArch} />
+        <ViewSwitch view={view} setView={setView} />
       </div>
       {!deals.length ? (
         <section class="sheet-surface"><Empty icon="users" title={q ? 'Nothing matches' : 'No clients yet'} action={!q && <button class="btn sm primary" onClick={() => openClientSheet()}>Add a client</button>} /></section>
@@ -80,6 +89,8 @@ export function ClientsPage() {
                 {col.items.map((d) => <DealCard key={d.key} d={d} cur={cur} />)}
                 {!col.items.length && <div class="pipe-empty">Nothing here.</div>}
                 {col.id === 'prospect' && <button class="pipe-add" onClick={() => openClientSheet()}><Icon name="plus" size={15} />New prospect</button>}
+                {col.id === 'done' && hiddenDone > 0 && <button class="pipe-add" onClick={() => setAllDone(true)}>Show {hiddenDone} older</button>}
+                {col.id === 'done' && allDone && <button class="pipe-add" onClick={() => setAllDone(false)}>Last {M.DONE_WINDOW_DAYS} days only</button>}
               </div>
             </section>
           ))}
@@ -89,7 +100,44 @@ export function ClientsPage() {
   );
 }
 
-function ArchivedClients({ q, setQ, arch, setArch }) {
+const VIEWS = [{ id: 'pipeline', label: 'Pipeline' }, { id: 'recap', label: 'Recap' }, { id: 'archived', label: 'Archived' }];
+const ViewSwitch = ({ view, setView }) => <Segmented options={VIEWS} value={view} onChange={setView} />;
+
+// One row per client: how many jobs, how they are going, and what the client has been worth.
+function ClientRecap({ q, setQ, view, setView, cur }) {
+  let rows = M.clientRecaps();
+  if (q.trim()) { const t = q.toLowerCase(); rows = rows.filter((r) => [r.client.name, r.client.pic].some((x) => (x || '').toLowerCase().includes(t))); }
+  const tot = rows.reduce((a, r) => ({ jobs: a.jobs + r.jobs, paid: a.paid + r.paid, outstanding: a.outstanding + r.outstanding }), { jobs: 0, paid: 0, outstanding: 0 });
+  const m = (v) => fmtMoney(v, cur);
+  return (
+    <div class="page">
+      <PageHeader title="Client." sub="What each client has been worth, and what is still hanging." />
+      <div class="row gap-8">
+        <div class="search-box grow"><Icon name="search" size={17} /><input id="cl-q" value={q} placeholder="Search client or PIC" onInput={(e) => setQ(e.currentTarget.value)} /></div>
+        <ViewSwitch view={view} setView={setView} />
+      </div>
+      {!rows.length ? <section class="sheet-surface"><Empty icon="users" title="No clients yet" /></section> : (
+        <section class="sheet-surface flush"><div class="tbl-wrap"><table class="tbl">
+          <thead><tr><th>Client</th><th class="num">Jobs</th><th>Running</th><th class="num">Received</th><th class="num">Still owed</th><th>Since</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr class="clickable" key={r.client.id} onClick={() => navigate('/clients/' + r.client.id)}>
+                <td class="strong">{r.client.name}</td>
+                <td class="num">{r.jobs}</td>
+                <td class="muted">{[r.prospect ? r.prospect + ' prospect' : null, r.running ? r.running + ' running' : null, r.done ? r.done + ' done' : null].filter(Boolean).join(' · ') || '—'}</td>
+                <td class="num">{m(r.paid)}</td>
+                <td class={'num' + (r.outstanding > 0 ? ' bad strong' : '')}>{r.outstanding > 0 ? m(r.outstanding) : '—'}</td>
+                <td class="muted">{r.first ? fmtShort(r.first) : '—'}</td>
+              </tr>))}
+            <tr><td class="strong">Total</td><td class="num strong">{tot.jobs}</td><td /><td class="num strong">{m(tot.paid)}</td><td class="num strong">{tot.outstanding > 0 ? m(tot.outstanding) : '—'}</td><td /></tr>
+          </tbody>
+        </table></div></section>
+      )}
+    </div>
+  );
+}
+
+function ArchivedClients({ q, setQ, view, setView }) {
   let list = M.liveClients().filter((c) => c.archived);
   if (q.trim()) { const t = q.toLowerCase(); list = list.filter((c) => [c.name, c.pic, c.email, c.phone].some((x) => (x || '').toLowerCase().includes(t))); }
   list.sort((a, b) => a.name.localeCompare(b.name));
@@ -98,7 +146,7 @@ function ArchivedClients({ q, setQ, arch, setArch }) {
       <PageHeader title="Client." actions={<AddBtn label="New client" onClick={() => openClientSheet()} />} />
       <div class="row gap-8">
         <div class="search-box grow"><Icon name="search" size={17} /><input id="cl-q" value={q} placeholder="Search name, PIC, email, phone" onInput={(e) => setQ(e.currentTarget.value)} /></div>
-        <Segmented options={[{ id: false, label: 'Active' }, { id: true, label: 'Archived' }]} value={arch} onChange={setArch} />
+        <ViewSwitch view={view} setView={setView} />
       </div>
       <section class="sheet-surface">
         {list.length ? <div class="list">{list.map((c) => (
@@ -160,6 +208,22 @@ function dealMenu(e, d) {
   ], { title });
 }
 
+function ClientRecapStrip({ id, cur }) {
+  const r = M.clientRecap(id);
+  if (!r.jobs && !r.paid && !r.outstanding) return null;
+  const m = (v) => fmtMoney(v, cur);
+  return (
+    <div class="sum-grid" style={{ margin: '4px 0 14px' }}>
+      <div><span>Jobs</span><b class="tnum">{r.jobs}</b></div>
+      <div><span>Running</span><b class="tnum">{r.running}{r.prospect ? ' +' + r.prospect + ' prospect' : ''}</b></div>
+      <div><span>Done</span><b class="tnum">{r.done}</b></div>
+      <div><span>Received</span><b class="tnum">{m(r.paid)}</b></div>
+      <div><span>Still owed</span><b class="tnum">{m(r.outstanding)}</b></div>
+      <div><span>Since</span><b class="tnum">{r.first ? fmtShort(r.first) : '—'}</b></div>
+    </div>
+  );
+}
+
 export function ClientDetail({ id }) {
   useStore();
   const c = get('clients', id);
@@ -184,6 +248,7 @@ export function ClientDetail({ id }) {
         ])}><Icon name="more" size={22} /></button>
       </>} />
       <PageHeader eyebrow={c.archived ? 'Client · archived' : 'Client'} title={c.name} />
+      <ClientRecapStrip id={id} cur={cur} />
       {m.projects.length
         ? <div class="quiet-note" style={{ marginBottom: 14 }}>Each job sits in the pipeline on its own. Move a job from its card there, or from the project page.</div>
         : <div class="row gap-8 wrap" style={{ marginBottom: 14 }}>
