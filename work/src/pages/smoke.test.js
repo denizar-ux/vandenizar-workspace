@@ -1,0 +1,51 @@
+// Renders the screens this change touched against real records, so a crash shows up here
+// and not on the live site. Plain h() calls: the test runner has no JSX transform.
+import { h, render } from 'preact';
+// jsdom has no matchMedia; the desktop/phone switch asks for it.
+if (!window.matchMedia) window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+import { resetForTests, put } from '../lib/db.js';
+import { TodayPage } from './today.jsx';
+import { FinancePage } from './finance.jsx';
+import { ClientsPage, ClientDetail } from './clients.jsx';
+import { ProjectDetail } from './projects.jsx';
+
+const mountHost = (Comp, props) => { const host = document.createElement('div'); document.body.appendChild(host); render(h(Comp, props), host); return host; };
+const mount = (Comp, props) => mountHost(Comp, props).textContent;
+const clickText = (host, label) => { const b = [...host.querySelectorAll('button')].find((x) => x.textContent.trim() === label); b.click(); return new Promise((r) => setTimeout(r, 0)); };
+
+beforeEach(() => {
+  resetForTests();
+  put('clients', { id: 'c1', name: 'NAQA ID', pic: 'Rani' });
+  put('clients', { id: 'c2', name: 'Lead only' });
+  put('pmProjects', { id: 'p1', name: 'Event 28 November', clientId: 'c1', stage: 'editing', categoryId: 'freelance' });
+  put('invoices', { id: 'i1', number: 'INV-2026-0085', clientId: 'c1', projectId: 'p1', currency: 'IDR', date: '2026-11-30', dueDate: '2026-12-07', sentAt: Date.now(), items: [{ id: 'it1', title: 'Video', qty: 1, rate: 2000000 }] });
+  put('payments', { id: 'y1', invoiceId: 'i1', amount: 2000000, date: '2026-12-03', method: 'Bank transfer', kind: 'Full payment' });
+  put('ledger', { id: 'l1', kind: 'expense', date: '2026-12-02', amount: 600000, currency: 'IDR', category: 'Gear rental', projectId: 'p1', note: '2 light kits' });
+});
+
+it('renders Today with the money cards', () => {
+  const text = mount(TodayPage);
+  expect(text).toContain('Start here.');
+  expect(text).toContain('Profit');
+});
+it('renders Finance: income comes from the paid invoice, the expense from the ledger', () => {
+  const text = mount(FinancePage);
+  expect(text).toContain('Finance.');
+  expect(text).toContain('INV-2026-0085');
+  expect(text).toContain('2 light kits');
+});
+it('renders the client pipeline in three columns', () => {
+  const text = mount(ClientsPage);
+  for (const label of ['Prospect', 'Deal', 'Done']) expect(text).toContain(label);
+  expect(text).toContain('NAQA ID');
+  expect(text).toContain('Lead only');
+});
+it('renders a client detail', () => { expect(mount(ClientDetail, { id: 'c1' })).toContain('NAQA ID'); });
+it('renders a project detail', () => { expect(mount(ProjectDetail, { id: 'p1' })).toContain('Project flow'); });
+it('shows project spend read-only on the billing tab', async () => {
+  const host = mountHost(ProjectDetail, { id: 'p1' });
+  await clickText(host, 'Billing');
+  expect(host.textContent).toContain('Spend on this project');
+  expect(host.textContent).toContain('2 light kits');
+  expect(host.textContent).toContain('Shown here, not edited here.');
+});
