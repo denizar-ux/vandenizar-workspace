@@ -47,7 +47,7 @@ export function FinancePage() {
       <div class="fin-cards">
         <div class="bento t-sage"><span class="bento-label">In</span><span class="bento-money tnum">{m(sum.income)}</span><span class="bento-sub">{sum.rows.filter((r) => r.kind === 'income').length} payment{sum.rows.filter((r) => r.kind === 'income').length === 1 ? '' : 's'}</span></div>
         <div class="bento t-peach"><span class="bento-label">Out</span><span class="bento-money tnum">{m(sum.expense)}</span><span class="bento-sub">{sum.rows.filter((r) => r.kind === 'expense').length} expense{sum.rows.filter((r) => r.kind === 'expense').length === 1 ? '' : 's'}</span></div>
-        <div class="bento fin-profit"><span class="bento-label">Profit</span><span class="bento-money tnum">{m(sum.profit)}</span><span class="bento-sub">{sum.income > 0 ? Math.round((sum.profit / sum.income) * 100) + '% margin' : 'nothing in yet'}</span></div>
+        <div class="bento fin-profit"><span class="bento-label">Profit</span><span class="bento-money tnum">{m(sum.profit)}</span><span class="bento-sub">{sum.expense === 0 ? 'no expense logged yet' : sum.income > 0 ? Math.round((sum.profit / sum.income) * 100) + '% margin' : 'nothing in yet'}</span></div>
         <a class="bento t-rose" href="#/invoices?status=open"><span class="bento-label">Still owed</span><span class="bento-money tnum">{m(out.total)}</span><span class="bento-sub">{out.overdueCount ? out.overdueCount + ' overdue' : out.count ? out.count + ' open invoice' + (out.count === 1 ? '' : 's') : 'all clear'}</span></a>
       </div>
 

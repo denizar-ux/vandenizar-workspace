@@ -161,8 +161,8 @@ function ChaseBar({ inv, calc }) {
       </div>
       {link
         ? <a class="btn primary" href={link} target="_blank" rel="noopener noreferrer" onClick={() => { M.markChased(inv.id); toast('WhatsApp opened with the message ready. Marked as chased.'); }}><Icon name="chat" size={16} />Chase on WhatsApp</a>
-        : <button class="btn outline" onClick={() => copyText(text, 'Message copied')}><Icon name="copy" size={16} />Copy message</button>}
-      <button class="btn ghost" onClick={() => copyText(text, 'Message copied')}>Copy text</button>
+        : <button class="btn outline" onClick={() => { copyText(text, 'Message copied. Add a phone number to the client for one-tap WhatsApp.'); M.markChased(inv.id); }}><Icon name="copy" size={16} />Copy message</button>}
+      {link && <button class="btn ghost" onClick={() => copyText(text, 'Message copied')}>Copy text</button>}
       {chased && <button class="btn ghost" onClick={() => { patch('invoices', inv.id, { lastChasedAt: null, chaseCount: 0 }); toast('Chase history cleared'); }}>Reset</button>}
     </div>
   );
