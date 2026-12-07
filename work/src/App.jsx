@@ -22,6 +22,7 @@ import { InvoicesPage, InvoiceEditor, createInvoiceAndOpen } from './pages/invoi
 import { ContentPage } from './pages/content-ig.jsx';
 import { PostDetail } from './pages/content-post.jsx';
 import { ResourcesPage } from './pages/resources.jsx';
+import { FinancePage, openExpenseSheet, openIncomeSheet } from './pages/finance.jsx';
 import { LOCAL } from './lib/sync.js';
 import { SettingsPage, TrashPage, MorePage, LoginPage, useSync, syncLabel } from './pages/settings.jsx';
 
@@ -70,7 +71,8 @@ function Shell() {
   else if (p0 === 'content') { nav = 'content'; page = <ContentPage tab={p1} query={r.query} />; }
   else if (p0 === 'post' && p1) { nav = 'content'; page = <PostDetail id={p1} key={p1} />; }
   else if (p0 === 'calendar') { nav = 'calendar'; page = <CalendarPage query={r.query} />; }
-  else if (p0 === 'clients') { nav = 'more'; page = p1 ? <ClientDetail id={p1} key={p1} /> : <ClientsPage />; }
+  else if (p0 === 'clients') { nav = 'clients'; page = p1 ? <ClientDetail id={p1} key={p1} /> : <ClientsPage />; }
+  else if (p0 === 'finance') { nav = 'finance'; page = <FinancePage />; }
   else if (p0 === 'invoices') { nav = 'invoices'; page = p1 ? <InvoiceEditor id={p1} key={p1} /> : <InvoicesPage query={r.query} />; }
   else if (p0 === 'settings') { nav = 'settings'; page = <SettingsPage section={p1} />; }
   else if (p0 === 'trash') { nav = 'trash'; page = <TrashPage />; }
@@ -108,10 +110,14 @@ function SaveBanner() {
 const SIDE = [
   { id: 'today', label: 'Today', icon: 'home', path: '/' },
   { id: 'work', label: 'Project', icon: 'folder', path: '/work/projects' },
+  { id: 'clients', label: 'Client', icon: 'users', path: '/clients' },
   { id: 'calendar', label: 'Calendar', icon: 'calendar', path: '/calendar' },
   { id: 'invoices', label: 'Invoice', icon: 'file', path: '/invoices' },
+  { id: 'finance', label: 'Finance', icon: 'wallet', path: '/finance' },
   { id: 'more', label: 'More', icon: 'menu', path: '/more' },
 ];
+// The phone dock holds five; Calendar and Invoice stay one tap away inside More.
+const DOCK = ['today', 'work', 'clients', 'finance', 'more'].map((id) => SIDE.find((s) => s.id === id));
 function Sidebar({ nav }) {
   const s = useSync();
   const overdue = M.liveTasks().filter(M.isOverdue).length;
@@ -140,8 +146,8 @@ function Sidebar({ nav }) {
 }
 
 function Dock({ nav }) {
-  const tabs = SIDE;
-  const moreOn = ['more', 'settings', 'trash', 'search'].includes(nav);
+  const tabs = DOCK;
+  const moreOn = ['more', 'settings', 'trash', 'search', 'calendar', 'invoices'].includes(nav);
   return (
     <nav class="dock" aria-label="Main navigation">
       {tabs.map((t) => {
@@ -179,6 +185,8 @@ const ADD_ITEMS = [
   { id: 'project', label: 'Project', icon: 'folder', run: () => openProjectSheet() },
   { id: 'konten', label: 'Konten', icon: 'image', run: () => openKontenSheet() },
   { id: 'invoice', label: 'Invoice', icon: 'file', run: () => createInvoiceAndOpen({}) },
+  { id: 'expense', label: 'Expense', icon: 'arrowUp', run: () => openExpenseSheet() },
+  { id: 'income', label: 'Income', icon: 'arrowDown', run: () => openIncomeSheet() },
 ];
 const LAST_ADD = 'vzw:lastAdd';
 const lastAdd = () => { try { return localStorage.getItem(LAST_ADD) || ''; } catch { return ''; } };

@@ -8,10 +8,11 @@ import { SlotTile } from '../ui/slotTile.jsx';
 import { openAddMenu } from '../App.jsx';
 import { navigate } from '../lib/router.js';
 import { all, get, useStore } from '../lib/db.js';
-import { today, addDays, nowTime, greeting, fmtLong, fmtDay, diffDays } from '../lib/date.js';
+import { today, addDays, nowTime, greeting, fmtLong, fmtDay, diffDays, monthKey, fmtMonthShort } from '../lib/date.js';
 import * as M from '../lib/model.js';
 import * as C from '../content/model.js';
 import { hasSample } from '../lib/sample.js';
+import { fmtMoney } from '../lib/money.js';
 import { buildAgenda } from '../combined/agenda.js';
 import { runReplan } from '../ui/replanToast.js';
 import { areas, areaOfTask, CONTENT_AREA } from '../combined/areas.js';
@@ -107,23 +108,32 @@ export function TodayPage() {
 
 function SummaryCards({ everything }) {
   const t0 = today();
-  // Agenda: events on today's calendar (all-day and timed), tasks not counted.
-  const events = [...everything.allDay, ...everything.scheduled, ...everything.anytime].filter((i) => i.kind === 'event').length;
   const weekEnd = addDays(t0, 7);
   const open = M.liveTasks().filter(M.isOpen);
   const liveP = M.liveProjects().filter((p) => !p.archived && !['delivered', 'completed'].includes(p.stage));
-  // Deadline: due today up to 7 days ahead, not yet late. Overdue: deadline already passed.
-  const deadline = open.filter((t) => t.deadlineDate && t.deadlineDate >= t0 && t.deadlineDate <= weekEnd && !M.isOverdue(t)).length
+  // Deadline: due today up to 7 days ahead, plus anything already late.
+  const soon = open.filter((t) => t.deadlineDate && t.deadlineDate >= t0 && t.deadlineDate <= weekEnd && !M.isOverdue(t)).length
     + liveP.filter((p) => p.deadlineDate && p.deadlineDate >= t0 && p.deadlineDate <= weekEnd).length;
   const overdue = open.filter(M.isOverdue).length + liveP.filter((p) => p.deadlineDate && p.deadlineDate < t0).length;
+  const cur = M.baseCurrency();
+  const mk = monthKey(t0);
+  const sum = M.financeSummary(mk);
+  const out = M.outstanding();
+  const m = (v) => fmtMoney(v, cur);
 
   return (
     <div class="today-bento">
       <div class="tb-today">
-        <BentoCard tint="butter" icon="calendar" label="Agenda" value={events} href="#/calendar" />
+        <BentoCard tint={overdue ? 'peach' : 'cyan'} icon="flag" label={overdue ? 'Deadline · ' + overdue + ' late' : 'Deadline this week'} value={soon + overdue} href="#/work/tasks?view=upcoming" />
       </div>
-      <BentoCard tint="cyan" icon="flag" label="Deadline" value={deadline} href="#/work/tasks?view=upcoming" />
-      <BentoCard tint={overdue ? 'peach' : 'lavender'} icon="clock" label="Overdue" value={overdue} href="#/work/tasks?view=overdue" />
+      <BentoCard tint="butter" icon="wallet" label={'Profit ' + fmtMonthShort(mk + '-01')} href="#/finance">
+        <span class="bento-money tnum">{m(sum.profit)}</span>
+        <span class="bento-sub">in {m(sum.income)} · out {m(sum.expense)}</span>
+      </BentoCard>
+      <BentoCard tint={out.overdueCount ? 'rose' : 'lavender'} icon="receipt" label="Still owed" href="#/invoices?filter=open">
+        <span class="bento-money tnum">{m(out.total)}</span>
+        <span class="bento-sub">{out.overdueCount ? out.overdueCount + ' overdue' : out.count ? out.count + ' open' : 'all clear'}</span>
+      </BentoCard>
     </div>
   );
 }

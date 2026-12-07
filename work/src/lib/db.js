@@ -3,9 +3,9 @@
 // Failures are surfaced (status = 'error') and the pending writes are kept and retried.
 import { useEffect, useReducer } from 'preact/hooks';
 
-export const COLLECTIONS = ['pmEvents', 'pmTasks', 'pmProjects', 'feedback', 'clients', 'invoices', 'payments', 'cItems', 'meta'];
+export const COLLECTIONS = ['pmEvents', 'pmTasks', 'pmProjects', 'feedback', 'clients', 'invoices', 'payments', 'ledger', 'cItems', 'meta'];
 export const DB_NAME = 'vandenizar-work';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2; // 2: added the 'ledger' store (business income and expenses)
 
 const data = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
 let version = 0;

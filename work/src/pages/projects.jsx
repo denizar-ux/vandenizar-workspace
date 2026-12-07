@@ -412,7 +412,24 @@ function BillingTab({ p, money }) {
       </div>
       {money.invoices.length ? <div class="list">{money.invoices.map((i) => { const c = M.calcInvoice(i); return <a class="list-row clickable" href={'#/invoices/' + i.id}><div class="row-main"><div class="row-title tnum">{i.number}</div><div class="row-meta">{fmtShort(i.date)} · {fmtMoney(c.total, i.currency)}{c.balance > 0 && c.status !== 'draft' ? ' · ' + fmtMoney(c.balance, i.currency) + ' due' : ''}</div></div><InvoicePill status={c.status} /></a>; })}</div>
         : <div class="quiet-note">No invoices yet. One made here fills in the client and project.</div>}
+      <ProjectSpend p={p} cur={cur} received={money.paid} />
     </section>
+  );
+}
+
+// Read-only on purpose. Expenses are written in one place, the Add button, so nothing is counted twice.
+function ProjectSpend({ p, cur, received }) {
+  const rows = M.projectExpenses(p.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  const spent = rows.reduce((s, x) => s + (+x.amount || 0), 0);
+  return (
+    <>
+      <div class="block-head" style={{ marginTop: 18 }}><h2 class="block-title">Spend on this project</h2>{spent > 0 && <span class="tnum strong">{fmtMoney(spent, cur)}</span>}</div>
+      {rows.length ? <>
+        <div class="list">{rows.map((x) => <div class="list-row"><div class="row-main"><div class="row-title">{x.note || x.category}</div><div class="row-meta">{fmtShort(x.date)}{x.note && x.category ? ' · ' + x.category : ''}</div></div><span class="tnum">{fmtMoney(x.amount, cur)}</span></div>)}</div>
+        <div class="sum-grid" style={{ marginTop: 10 }}><div><span>Received</span><b class="tnum">{fmtMoney(received, cur)}</b></div><div><span>Spent</span><b class="tnum">{fmtMoney(spent, cur)}</b></div><div><span>Left</span><b class="tnum">{fmtMoney(received - spent, cur)}</b></div></div>
+      </> : null}
+      <div class="quiet-note">Recorded with the Add button, picking this project. Shown here, not edited here.</div>
+    </>
   );
 }
 export { fmtFull, Pill };

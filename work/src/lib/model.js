@@ -466,3 +466,90 @@ export function deadlineItems() {
  const last = addDays(today(), 7);
  return [...liveTasks().filter(t=>isOpen(t)&&t.deadlineDate&&t.deadlineDate<=last).map(t=>({id:t.id,title:t.title,date:t.deadlineDate,path:'/tasks/'+t.id})), ...liveProjects().filter(p=>!p.archived&&p.stage!=='completed'&&p.deadlineDate&&p.deadlineDate<=last).map(p=>({id:p.id,title:p.name,date:p.deadlineDate,path:'/projects/'+p.id}))].sort((a,b)=>a.date.localeCompare(b.date));
 }
+
+// ---------- business money: ledger, client pipeline ----------
+// Income is not typed in by hand when an invoice exists: marking an invoice paid records the
+// payment, and that payment IS the income row. The ledger holds expenses, plus the rare cash
+// job that never got an invoice.
+export const EXPENSE_CATEGORIES = ['Gear rental', 'Transport', 'Crew', 'Talent', 'Location', 'Subscription', 'Other'];
+export const baseCurrency = () => settings().defaultCurrency || 'IDR';
+export const liveLedger = () => all('ledger').filter((x) => !x.deletedAt);
+export const projectExpenses = (pid) => (pid ? liveLedger().filter((x) => x.kind === 'expense' && x.projectId === pid) : []);
+export const projectExpenseTotal = (pid) => projectExpenses(pid).reduce((s, x) => s + (+x.amount || 0), 0);
+export const projectHasInvoice = (pid) => !!pid && liveInvoices().some((i) => i.projectId === pid && !i.archived);
+export function saveLedger(rec) {
+  const base = baseCurrency();
+  return put('ledger', { kind: 'expense', date: today(), amount: 0, currency: base, category: '', projectId: null, clientId: null, note: '', method: '', ...rec });
+}
+export const trashLedger = (id) => patch('ledger', id, { deletedAt: Date.now() });
+
+// Every money movement of the business for a month ('YYYY-MM'), or all time when mk is null.
+export function financeRows(mk = null) {
+  const base = baseCurrency();
+  const rows = [];
+  for (const p of all('payments')) {
+    if (p.voided || !p.date) continue;
+    if (mk && !p.date.startsWith(mk)) continue;
+    const inv = get('invoices', p.invoiceId);
+    if (!inv || inv.deletedAt || (inv.currency || 'IDR') !== base) continue;
+    rows.push({ key: 'pay:' + p.id, kind: 'income', date: p.date, amount: Math.round(+p.amount) || 0, title: inv.number, note: p.kind || 'Payment', fromInvoice: true, invoiceId: inv.id, projectId: inv.projectId || null, clientId: inv.clientId || null, category: null });
+  }
+  for (const x of liveLedger()) {
+    if (!x.date) continue;
+    if (mk && !x.date.startsWith(mk)) continue;
+    if ((x.currency || base) !== base) continue;
+    rows.push({ key: 'led:' + x.id, ledgerId: x.id, kind: x.kind === 'income' ? 'income' : 'expense', date: x.date, amount: Math.round(+x.amount) || 0, title: x.note || x.category || (x.kind === 'income' ? 'Income' : 'Expense'), note: x.category || '', fromInvoice: false, projectId: x.projectId || null, clientId: x.clientId || null, category: x.category || '' });
+  }
+  rows.sort((a, b) => (b.date || '').localeCompare(a.date || '') || (a.kind === 'income' ? -1 : 1));
+  return rows;
+}
+export function financeSummary(mk = null) {
+  const rows = financeRows(mk);
+  let income = 0, expense = 0;
+  for (const r of rows) { if (r.kind === 'income') income += r.amount; else expense += r.amount; }
+  return { rows, income, expense, profit: income - expense };
+}
+export function expenseByCategory(mk = null) {
+  const map = new Map();
+  for (const r of financeRows(mk)) if (r.kind === 'expense') map.set(r.category || 'Other', (map.get(r.category || 'Other') || 0) + r.amount);
+  return [...map.entries()].map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
+}
+// Months that actually hold a record, oldest first. Nothing is invented for empty months.
+export function moneyMonths() {
+  const set = new Set();
+  for (const r of financeRows(null)) set.add(r.date.slice(0, 7));
+  return [...set].sort();
+}
+export function outstanding() {
+  const base = baseCurrency();
+  let total = 0, overdue = 0, count = 0, overdueCount = 0;
+  for (const i of liveInvoices()) {
+    if (i.archived || (i.currency || 'IDR') !== base) continue;
+    const c = calcInvoice(i);
+    if (c.status === 'draft' || c.status === 'paid') continue;
+    const bal = Math.max(0, c.balance);
+    total += bal; count++;
+    if (c.status === 'overdue') { overdue += bal; overdueCount++; }
+  }
+  return { total, overdue, count, overdueCount };
+}
+
+// ---------- client pipeline ----------
+export const CLIENT_STAGES = [{ id: 'prospect', label: 'Prospect' }, { id: 'deal', label: 'Deal' }, { id: 'done', label: 'Done' }];
+export const PROSPECT_STEPS = [{ id: 'lead', label: 'Lead' }, { id: 'proposal', label: 'Proposal' }, { id: 'nego', label: 'Nego' }];
+// A client with no stage saved yet is placed from what is already in the app, so nothing has to be
+// filled in by hand: open project or unpaid invoice means Deal, past work means Done, otherwise Prospect.
+export function clientStage(c) {
+  if (!c) return 'prospect';
+  if (CLIENT_STAGES.some((s) => s.id === c.stage)) return c.stage;
+  const projects = liveProjects().filter((p) => p.clientId === c.id);
+  const invoices = liveInvoices().filter((i) => i.clientId === c.id && !i.archived);
+  const activeProject = projects.some((p) => !p.archived && !['delivered', 'completed'].includes(p.stage));
+  const openInvoice = invoices.some((i) => !['draft', 'paid'].includes(calcInvoice(i).status));
+  if (activeProject || openInvoice) return 'deal';
+  if (projects.length || invoices.length) return 'done';
+  return 'prospect';
+}
+export const clientStep = (c) => (PROSPECT_STEPS.some((s) => s.id === c?.step) ? c.step : 'lead');
+export const setClientStage = (id, stage) => patch('clients', id, { stage });
+export const setClientStep = (id, step) => patch('clients', id, { step, stage: 'prospect' });
