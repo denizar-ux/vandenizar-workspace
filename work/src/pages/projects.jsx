@@ -76,14 +76,14 @@ function ProjectSheet({ preset, close }) {
   useStore();
   const s = M.settings();
   const startCat = preset.categoryId || s.defaultCategory;
-  const [p, setP] = useState({ name: '', categoryId: startCat, deadlineDate: '', clientId: preset.clientId || '', workflow: s.defaultWorkflow || 'general', shootDate: '', value: '', billing: startCat === 'freelance' || !!preset.clientId });
+  const [p, setP] = useState({ name: '', categoryId: startCat, deadlineDate: '', clientId: preset.clientId || '', workflow: s.defaultWorkflow || 'general', shootDate: '', value: '', pipeline: 'deal', billing: startCat === 'freelance' || !!preset.clientId });
   const [more, setMore] = useState(false);
   const [billTouched, setBillTouched] = useState(false);
   const set = (ch) => setP({ ...p, ...ch });
   const clients = M.liveClients().filter((c) => !c.archived).sort((a, b) => a.name.localeCompare(b.name));
   const save = () => {
     if (!p.name.trim()) return toast('Name the project first.', { tone: 'warn' });
-    const pr = M.newProject({ name: p.name.trim(), categoryId: p.categoryId, workflow: p.workflow, billing: p.billing, clientId: p.clientId || null, stage: 'planned', deadlineDate: p.deadlineDate || null, shootDate: p.shootDate || null, value: p.billing ? Math.round(+p.value || 0) : 0, deliverables: [] });
+    const pr = M.newProject({ name: p.name.trim(), categoryId: p.categoryId, workflow: p.workflow, billing: p.billing, clientId: p.clientId || null, stage: p.billing && p.pipeline === 'prospect' ? 'lead' : 'planned', deadlineDate: p.deadlineDate || null, shootDate: p.shootDate || null, value: p.billing ? Math.round(+p.value || 0) : 0, deliverables: [] });
     toast('Project created');
     close();
     // Opened from another form (e.g. an invoice): hand the project back instead of leaving the page.
@@ -111,6 +111,7 @@ function ProjectSheet({ preset, close }) {
             {p.billing && <Field label="Deal value estimate (optional)" htmlFor="np-val" hint="Shown on the pipeline card until the first invoice exists."><MoneyInput id="np-val" value={p.value} currency={M.settings().defaultCurrency} onChange={(v) => set({ value: v })} /></Field>}
           </div>
         </details>
+        {p.billing && <Field label="Where it starts" hint="Prospect is a job you are still chasing. Deal means the work is on."><Segmented options={[{ id: 'prospect', label: 'Prospect' }, { id: 'deal', label: 'Deal' }]} value={p.pipeline} onChange={(v) => set({ pipeline: v })} /></Field>}
         <div class="toggle-row">
           <div><div class="tr-title">Billing</div><div class="tr-sub">Turn on if this project needs invoices.</div></div>
           <Toggle checked={p.billing} label="Billing" onChange={(v) => { setBillTouched(true); set({ billing: v }); }} />

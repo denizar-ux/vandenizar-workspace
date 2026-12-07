@@ -28,7 +28,7 @@ export const stageIdx = (id) => STAGES.findIndex((s) => s.id === id);
 // A project follows one of two simple flows. Existing projects (made before workflows) are video productions.
 export const WORKFLOWS = [{ id: 'general', label: 'General' }, { id: 'video', label: 'Video production' }];
 const WF_STAGES = {
-  general: ['planned', 'in_progress', 'client_review', 'completed'],
+  general: ['lead', 'planned', 'in_progress', 'client_review', 'completed'],
   video: ['lead', 'planned', 'shooting', 'editing', 'client_review', 'revision', 'approved', 'delivered', 'completed'],
 };
 const GENERAL_LABELS = { client_review: 'Review', completed: 'Done' };
@@ -38,7 +38,7 @@ export const stageLabel = (id, wf = 'video') => (wf === 'general' && GENERAL_LAB
 export const stagesFor = (p) => WF_STAGES[projectWorkflow(p)].map((id) => ({ ...stageOf(id), label: stageLabel(id, projectWorkflow(p)) }));
 export const projectStageLabel = (p) => stageLabel(p.stage, projectWorkflow(p));
 // When a project switches flow, move its stage to the closest one in the new flow.
-const TO_GENERAL = { lead: 'planned', shooting: 'in_progress', editing: 'in_progress', revision: 'in_progress', approved: 'client_review', delivered: 'completed' };
+const TO_GENERAL = { shooting: 'in_progress', editing: 'in_progress', revision: 'in_progress', approved: 'client_review', delivered: 'completed' };
 const TO_VIDEO = { in_progress: 'editing' };
 export function workflowStage(stage, wf) {
   if (WF_STAGES[wf].includes(stage)) return stage;
