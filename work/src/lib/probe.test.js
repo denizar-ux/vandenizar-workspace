@@ -73,3 +73,12 @@ it('the ledger survives a reload of the collections list', () => {
   M.saveLedger({ kind: 'expense', date: '2026-12-02', amount: 100, category: 'Other' });
   expect(all('ledger').length).toBe(1);
 });
+it('a Done card says Unpaid until the invoice is paid, not Paid', () => {
+  put('pmProjects', { id: 'pd', name: 'Shot only', billing: true, stage: 'completed' });
+  const d = { project: get('pmProjects', 'pd'), column: 'done' };
+  expect(M.dealPayState(d)).toBe('delivered');
+  inv({ id: 'id1', number: 'D', projectId: 'pd', dueDate: '2999-12-31' });
+  expect(M.dealPayState(d)).toBe('unpaid');
+  put('payments', { id: 'yd', invoiceId: 'id1', amount: 1000000, date: '2026-12-02' });
+  expect(M.dealPayState(d)).toBe('paid');
+});

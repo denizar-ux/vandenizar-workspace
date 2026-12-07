@@ -160,6 +160,9 @@ function ArchivedClients({ q, setQ, view, setView }) {
   );
 }
 
+const doneTag = (state) => state === 'unpaid' ? <span class="tag t-butter">Unpaid</span>
+  : <span class="tag t-sage">{state === 'paid' ? 'Paid' : 'Delivered'}</span>;
+
 function DealCard({ d, cur }) {
   const { project: p, client: c, column } = d;
   const amount = M.dealValue(d);
@@ -173,7 +176,7 @@ function DealCard({ d, cur }) {
       <div class="pipe-tags">
         {column === 'prospect' ? <span class="tag t-lavender">{stepLabel}</span>
           : column === 'deal' && p ? <span class="tag t-butter">{M.projectStageLabel(p)}</span>
-          : column === 'done' && !overdue ? <span class="tag t-sage">{amount > 0 ? 'Paid' : 'Delivered'}</span> : null}
+          : column === 'done' && !overdue ? doneTag(M.dealPayState(d)) : null}
         {overdue && <span class="tag t-rose">Overdue</span>}
         {!p && <span class="tag t-plain">No project yet</span>}
       </div>

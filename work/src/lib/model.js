@@ -583,6 +583,13 @@ export function dealValue(d) {
   }
   return Math.round(+d.client?.value || 0);
 }
+// Badge for a card in Done: what the money says, not just that money exists.
+export function dealPayState(d) {
+  const m = d.project ? projectMoney(d.project.id) : clientMoney(d.client.id);
+  const owed = d.project ? m.balance : m.outstanding;
+  if (owed > 0) return 'unpaid';
+  return m.invoiced > 0 || m.paid > 0 ? 'paid' : 'delivered';
+}
 export function dealOverdue(d) {
   const invs = d.project ? projectMoney(d.project.id).invoices : d.client ? liveInvoices().filter((i) => i.clientId === d.client.id) : [];
   return invs.some((i) => !i.archived && calcInvoice(i).status === 'overdue');
