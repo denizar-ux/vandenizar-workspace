@@ -8,6 +8,7 @@ import { TodayPage } from './today.jsx';
 import { FinancePage } from './finance.jsx';
 import { ClientsPage, ClientDetail } from './clients.jsx';
 import { ProjectDetail } from './projects.jsx';
+import * as M from '../lib/model.js';
 
 const mountHost = (Comp, props) => { const host = document.createElement('div'); document.body.appendChild(host); render(h(Comp, props), host); return host; };
 const mount = (Comp, props) => mountHost(Comp, props).textContent;
@@ -37,8 +38,24 @@ it('renders Finance: income comes from the paid invoice, the expense from the le
 it('renders the client pipeline in three columns', () => {
   const text = mount(ClientsPage);
   for (const label of ['Prospect', 'Deal', 'Done']) expect(text).toContain(label);
-  expect(text).toContain('NAQA ID');
+  expect(text).toContain('Event 28 November');
   expect(text).toContain('Lead only');
+});
+it('puts two jobs of one client in two different columns', () => {
+  put('pmProjects', { id: 'p2', name: 'Ramadhan campaign', clientId: 'c1', stage: 'lead', step: 'proposal', categoryId: 'freelance', value: 12000000 });
+  const text = mount(ClientsPage);
+  expect(text).toContain('Event 28 November');
+  expect(text).toContain('Ramadhan campaign');
+  expect(text).toContain('Proposal');
+  expect(text).toContain('Rp 12.000.000');
+});
+it('values a job from its invoice once one exists, and from the estimate before that', () => {
+  put('pmProjects', { id: 'p3', name: 'Lookbook', clientId: 'c2', stage: 'lead', categoryId: 'freelance', value: 5000000 });
+  const deals = M.pipelineDeals();
+  const byName = (n) => deals.find((d) => d.project && d.project.name === n);
+  expect(M.dealValue(byName('Lookbook'))).toBe(5000000);
+  expect(M.dealValue(byName('Event 28 November'))).toBe(2000000);
+  expect(M.dealColumn(byName('Lookbook').project)).toBe('prospect');
 });
 it('renders a client detail', () => { expect(mount(ClientDetail, { id: 'c1' })).toContain('NAQA ID'); });
 it('renders a project detail', () => { expect(mount(ProjectDetail, { id: 'p1' })).toContain('Project flow'); });

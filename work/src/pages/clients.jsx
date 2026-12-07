@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon.jsx';
-import { Field, TextInput, TextArea, Segmented, Empty, copyText } from '../ui/kit.jsx';
+import { Field, TextInput, TextArea, Segmented, MoneyInput, Empty, copyText } from '../ui/kit.jsx';
 import { openOverlay, openMenu, toast, confirmDialog, SheetHead, SheetBody, SheetFoot } from '../ui/overlay.jsx';
 import { PageHeader, BackBar, AddBtn, StagePill, InvoicePill, workspaceLabel } from '../ui/parts.jsx';
 import { navigate, back } from '../lib/router.js';
@@ -14,7 +14,7 @@ import { createInvoiceAndOpen } from './invoices.jsx';
 export function openClientSheet(id, onSaved) { openOverlay((close) => <ClientSheet id={id} onSaved={onSaved} close={close} />, { kind: 'sheet' }); }
 function ClientSheet({ id, onSaved, close }) {
   const ex = id ? get('clients', id) : null;
-  const [c, setC] = useState(() => (ex ? { ...ex } : { name: '', pic: '', email: '', phone: '', address: '', notes: '' }));
+  const [c, setC] = useState(() => (ex ? { ...ex } : { name: '', pic: '', email: '', phone: '', address: '', notes: '', value: '' }));
   const set = (ch) => setC({ ...c, ...ch });
   const save = () => {
     const name = c.name.trim();
@@ -36,6 +36,7 @@ function ClientSheet({ id, onSaved, close }) {
           <Field label="Email" htmlFor="cl-email"><TextInput id="cl-email" type="email" inputMode="email" value={c.email} onInput={(v) => set({ email: v })} /></Field>
           <Field label="Phone / WhatsApp" htmlFor="cl-phone"><TextInput id="cl-phone" type="tel" inputMode="tel" value={c.phone} onInput={(v) => set({ phone: v })} placeholder="08…" /></Field>
         </div>
+        <Field label="Deal value estimate (optional)" htmlFor="cl-value" hint="For a prospect with no project yet. Once there is an invoice, the real figure wins."><MoneyInput id="cl-value" value={c.value} currency={M.settings().defaultCurrency} onChange={(v) => set({ value: v })} /></Field>
         <Field label="Billing address (optional)" htmlFor="cl-addr"><TextArea id="cl-addr" value={c.address} onInput={(v) => set({ address: v })} minRows={2} /></Field>
         <Field label="Notes" htmlFor="cl-notes"><TextArea id="cl-notes" value={c.notes} onInput={(v) => set({ notes: v })} placeholder="How they like to work, brand guidelines" /></Field>
       </div></SheetBody>
@@ -49,39 +50,36 @@ export function ClientsPage() {
   const [q, setQ] = useState('');
   const [arch, setArch] = useState(false);
   const cur = M.settings().defaultCurrency;
-  let list = M.liveClients().filter((c) => !!c.archived === arch);
-  if (q.trim()) { const t = q.toLowerCase(); list = list.filter((c) => [c.name, c.pic, c.email, c.phone].some((x) => (x || '').toLowerCase().includes(t))); }
-  list.sort((a, b) => a.name.localeCompare(b.name));
-  const cols = M.CLIENT_STAGES.map((st) => ({ ...st, items: list.filter((c) => M.clientStage(c) === st.id) }));
-  // Prospect holds what might come in, Deal what is running, Done what is paid and finished.
-  const colValue = (items, stage) => items.reduce((sum, c) => {
-    const money = M.clientMoney(c.id);
-    return sum + (stage === 'done' ? money.paid : stage === 'deal' ? money.outstanding : money.invoiced - money.paid);
-  }, 0);
+
+  if (arch) return <ArchivedClients q={q} setQ={setQ} arch={arch} setArch={setArch} />;
+
+  let deals = M.pipelineDeals();
+  if (q.trim()) {
+    const t = q.toLowerCase();
+    deals = deals.filter((d) => [d.client?.name, d.client?.pic, d.client?.email, d.client?.phone, d.project?.name].some((x) => (x || '').toLowerCase().includes(t)));
+  }
+  const cols = M.CLIENT_STAGES.map((st) => ({ ...st, items: deals.filter((d) => d.column === st.id).sort((a, b) => (M.dealValue(b) - M.dealValue(a))) }));
 
   return (
     <div class="page">
-      <PageHeader title="Client." sub="Prospect, deal, done. The step inside a deal lives on the card."
+      <PageHeader title="Client." sub="One card per job, so a repeat client can sit in two columns at once."
         actions={<AddBtn label="New client" onClick={() => openClientSheet()} />} />
       <div class="row gap-8">
-        <div class="search-box grow"><Icon name="search" size={17} /><input id="cl-q" value={q} placeholder="Search name, PIC, email, phone" onInput={(e) => setQ(e.currentTarget.value)} /></div>
+        <div class="search-box grow"><Icon name="search" size={17} /><input id="cl-q" value={q} placeholder="Search client, PIC, project" onInput={(e) => setQ(e.currentTarget.value)} /></div>
         <Segmented options={[{ id: false, label: 'Active' }, { id: true, label: 'Archived' }]} value={arch} onChange={setArch} />
       </div>
-      {!list.length ? (
-        <section class="sheet-surface"><Empty icon="users" title={arch ? 'No archived clients' : q ? 'No clients match' : 'No clients yet'} action={!arch && !q && <button class="btn sm primary" onClick={() => openClientSheet()}>Add a client</button>} /></section>
+      {!deals.length ? (
+        <section class="sheet-surface"><Empty icon="users" title={q ? 'Nothing matches' : 'No clients yet'} action={!q && <button class="btn sm primary" onClick={() => openClientSheet()}>Add a client</button>} /></section>
       ) : (
         <div class="pipe">
           {cols.map((col) => (
             <section class="pipe-col" key={col.id} aria-label={col.label}>
-              <div class="pipe-head">
-                <span class="pipe-title">{col.label}</span>
-                <span class="pipe-count">{col.items.length}</span>
-              </div>
-              {col.items.length > 0 && <div class="pipe-sum tnum">{fmtMoney(colValue(col.items, col.id), cur)}</div>}
+              <div class="pipe-head"><span class="pipe-title">{col.label}</span><span class="pipe-count">{col.items.length}</span></div>
+              {col.items.length > 0 && <div class="pipe-sum tnum">{fmtMoney(col.items.reduce((n, d) => n + M.dealValue(d), 0), cur)}</div>}
               <div class="pipe-body">
-                {col.items.map((c) => <PipeCard key={c.id} c={c} stage={col.id} cur={cur} />)}
+                {col.items.map((d) => <DealCard key={d.key} d={d} cur={cur} />)}
                 {!col.items.length && <div class="pipe-empty">Nothing here.</div>}
-                {col.id === 'prospect' && !arch && <button class="pipe-add" onClick={() => openClientSheet()}><Icon name="plus" size={15} />New prospect</button>}
+                {col.id === 'prospect' && <button class="pipe-add" onClick={() => openClientSheet()}><Icon name="plus" size={15} />New prospect</button>}
               </div>
             </section>
           ))}
@@ -91,38 +89,75 @@ export function ClientsPage() {
   );
 }
 
-function PipeCard({ c, stage, cur }) {
-  const money = M.clientMoney(c.id);
-  const projects = money.projects.filter((p) => !p.archived);
-  const active = projects.find((p) => !['delivered', 'completed'].includes(p.stage)) || projects[0];
-  const overdue = money.invoices.some((i) => !i.archived && M.calcInvoice(i).status === 'overdue');
-  const amount = stage === 'done' ? money.paid : stage === 'deal' ? money.outstanding || money.invoiced : money.invoiced - money.paid;
-  const step = M.clientStep(c);
-  const stepLabel = (M.PROSPECT_STEPS.find((x) => x.id === step) || M.PROSPECT_STEPS[0]).label;
+function ArchivedClients({ q, setQ, arch, setArch }) {
+  let list = M.liveClients().filter((c) => c.archived);
+  if (q.trim()) { const t = q.toLowerCase(); list = list.filter((c) => [c.name, c.pic, c.email, c.phone].some((x) => (x || '').toLowerCase().includes(t))); }
+  list.sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <div class="pipe-card">
-      <div class="pipe-tags">
-        {stage === 'prospect' ? <span class="tag t-lavender">{stepLabel}</span>
-          : active ? <span class="tag t-butter">{M.projectStageLabel(active)}</span> : null}
-        {overdue && <span class="tag t-rose">Overdue</span>}
-        {stage === 'done' && !overdue && <span class="tag t-sage">Paid</span>}
+    <div class="page narrow">
+      <PageHeader title="Client." actions={<AddBtn label="New client" onClick={() => openClientSheet()} />} />
+      <div class="row gap-8">
+        <div class="search-box grow"><Icon name="search" size={17} /><input id="cl-q" value={q} placeholder="Search name, PIC, email, phone" onInput={(e) => setQ(e.currentTarget.value)} /></div>
+        <Segmented options={[{ id: false, label: 'Active' }, { id: true, label: 'Archived' }]} value={arch} onChange={setArch} />
       </div>
-      <a class="pipe-name" href={'#/clients/' + c.id}>{c.name}</a>
-      <div class="pipe-meta">{[active ? active.name : c.pic, projects.length > 1 ? projects.length + ' projects' : null].filter(Boolean).join(' · ') || 'No project yet'}</div>
-      {amount > 0 && <div class="pipe-amt tnum">{fmtMoney(amount, cur)}</div>}
-      <button type="button" class="pipe-move" onClick={(e) => stageMenu(e, c)}>Move<Icon name="chevronDown" size={14} /></button>
+      <section class="sheet-surface">
+        {list.length ? <div class="list">{list.map((c) => (
+          <a class="list-row clickable" href={'#/clients/' + c.id}>
+            <span class="avatar-sm">{(c.name[0] || '?').toUpperCase()}</span>
+            <div class="row-main"><div class="row-title">{c.name}</div><div class="row-meta">{c.pic || 'Archived'}</div></div>
+            <Icon name="chevronRight" size={16} class="muted" />
+          </a>))}</div> : <Empty icon="users" title="No archived clients" />}
+      </section>
     </div>
   );
 }
 
-function stageMenu(e, c) {
-  const now = M.clientStage(c);
-  const step = M.clientStep(c);
+function DealCard({ d, cur }) {
+  const { project: p, client: c, column } = d;
+  const amount = M.dealValue(d);
+  const overdue = M.dealOverdue(d);
+  const step = p ? M.projectStep(p) : M.clientStep(c);
+  const stepLabel = (M.PROSPECT_STEPS.find((x) => x.id === step) || M.PROSPECT_STEPS[0]).label;
+  const href = p ? '#/projects/' + p.id : '#/clients/' + c.id;
+  const when = p && (p.shootDate || p.deadlineDate);
+  return (
+    <div class="pipe-card">
+      <div class="pipe-tags">
+        {column === 'prospect' ? <span class="tag t-lavender">{stepLabel}</span>
+          : column === 'deal' && p ? <span class="tag t-butter">{M.projectStageLabel(p)}</span>
+          : column === 'done' && !overdue ? <span class="tag t-sage">{amount > 0 ? 'Paid' : 'Delivered'}</span> : null}
+        {overdue && <span class="tag t-rose">Overdue</span>}
+        {!p && <span class="tag t-plain">No project yet</span>}
+      </div>
+      <a class="pipe-name" href={href}>{p ? p.name : c.name}</a>
+      <div class="pipe-meta">{[p && c ? c.name : p ? 'No client' : c.pic, when ? fmtShort(when) : null].filter(Boolean).join(' · ')}</div>
+      {amount > 0 && <div class="pipe-amt tnum">{fmtMoney(amount, cur)}</div>}
+      <button type="button" class="pipe-move" onClick={(e) => dealMenu(e, d)}>Move<Icon name="chevronDown" size={14} /></button>
+    </div>
+  );
+}
+
+function dealMenu(e, d) {
+  const { project: p, client: c } = d;
+  const title = p ? p.name : c.name;
+  if (!p) {
+    // A prospect with no project yet: the steps move it along, winning it creates the job.
+    openMenu(e, [
+      ...M.PROSPECT_STEPS.map((s) => ({ label: 'Prospect · ' + s.label, icon: M.clientStep(c) === s.id ? 'check' : 'chevronRight', onSelect: () => { M.setClientStep(c.id, s.id); toast('Moved to Prospect · ' + s.label); } })),
+      { divider: true },
+      { label: 'Won, make it a project', icon: 'folder', onSelect: () => openProjectSheet({ clientId: c.id }) },
+    ], { title });
+    return;
+  }
+  const col = M.dealColumn(p);
   openMenu(e, [
-    ...M.PROSPECT_STEPS.map((s) => ({ label: 'Prospect · ' + s.label, icon: now === 'prospect' && step === s.id ? 'check' : 'chevronRight', onSelect: () => { M.setClientStep(c.id, s.id); toast('Moved to Prospect · ' + s.label); } })),
-    { label: 'Deal', icon: now === 'deal' ? 'check' : 'handshake', onSelect: () => { M.setClientStage(c.id, 'deal'); toast('Moved to Deal'); } },
-    { label: 'Done', icon: now === 'done' ? 'check' : 'archive', onSelect: () => { M.setClientStage(c.id, 'done'); toast('Moved to Done'); } },
-  ], { title: c.name });
+    ...M.PROSPECT_STEPS.map((s) => ({ label: 'Prospect · ' + s.label, icon: col === 'prospect' && M.projectStep(p) === s.id ? 'check' : 'chevronRight', onSelect: () => { M.setProjectStep(p.id, s.id); toast('Moved to Prospect · ' + s.label); } })),
+    { divider: true },
+    { label: 'Deal, work starts', icon: col === 'deal' ? 'check' : 'handshake', onSelect: () => { M.moveDeal(p, 'deal'); toast('Moved to Deal'); } },
+    { label: 'Done, delivered', icon: col === 'done' ? 'check' : 'archive', onSelect: () => { M.moveDeal(p, 'done'); toast('Moved to Done'); } },
+    { divider: true },
+    { label: 'Open project', icon: 'folder', onSelect: () => navigate('/projects/' + p.id) },
+  ], { title });
 }
 
 export function ClientDetail({ id }) {
@@ -149,10 +184,12 @@ export function ClientDetail({ id }) {
         ])}><Icon name="more" size={22} /></button>
       </>} />
       <PageHeader eyebrow={c.archived ? 'Client · archived' : 'Client'} title={c.name} />
-      <div class="row gap-8 wrap" style={{ marginBottom: 14 }}>
-        <Segmented options={M.CLIENT_STAGES.map((s) => ({ id: s.id, label: s.label }))} value={M.clientStage(c)} onChange={(v) => { M.setClientStage(id, v); toast('Moved to ' + (M.CLIENT_STAGES.find((s) => s.id === v) || {}).label); }} />
-        {M.clientStage(c) === 'prospect' && <Segmented options={M.PROSPECT_STEPS.map((s) => ({ id: s.id, label: s.label }))} value={M.clientStep(c)} onChange={(v) => M.setClientStep(id, v)} />}
-      </div>
+      {m.projects.length
+        ? <div class="quiet-note" style={{ marginBottom: 14 }}>Each job sits in the pipeline on its own. Move a job from its card there, or from the project page.</div>
+        : <div class="row gap-8 wrap" style={{ marginBottom: 14 }}>
+            <Segmented options={M.PROSPECT_STEPS.map((s) => ({ id: s.id, label: s.label }))} value={M.clientStep(c)} onChange={(v) => M.setClientStep(id, v)} />
+            <button class="btn sm outline" onClick={() => openProjectSheet({ clientId: id })}>Won, make it a project</button>
+          </div>}
       <div class="two-col">
         <div class="stack">
           <section class="block contact-card">

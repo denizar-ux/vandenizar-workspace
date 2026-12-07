@@ -551,5 +551,41 @@ export function clientStage(c) {
   return 'prospect';
 }
 export const clientStep = (c) => (PROSPECT_STEPS.some((s) => s.id === c?.step) ? c.step : 'lead');
+// The pipeline tracks jobs, not people: one card per freelance project, so a client who comes back
+// with a second job shows up twice, once per column. A client with no project yet gets one card of
+// its own until that job becomes real.
+export const dealColumn = (p) => (p.stage === 'lead' ? 'prospect' : ['delivered', 'completed'].includes(p.stage) ? 'done' : 'deal');
+export const projectStep = (p) => (PROSPECT_STEPS.some((s) => s.id === p?.step) ? p.step : 'lead');
+export const setProjectStep = (id, step) => { const p = get('pmProjects', id); patch('pmProjects', id, { step }); if (p && p.stage !== 'lead') setStage(id, 'lead'); };
+export function moveDeal(project, column) {
+  if (column === 'prospect') setStage(project.id, 'lead');
+  else if (column === 'deal') { if (dealColumn(project) !== 'deal') setStage(project.id, 'planned'); }
+  else setStage(project.id, 'delivered');
+}
+export function pipelineDeals() {
+  const projects = liveProjects().filter((p) => !p.archived);
+  const deals = projects.filter(projectBilling).map((p) => ({
+    key: 'p:' + p.id, project: p, client: p.clientId ? get('clients', p.clientId) : null, column: dealColumn(p),
+  }));
+  for (const c of liveClients()) {
+    if (c.archived) continue;
+    if (projects.some((p) => p.clientId === c.id)) continue;
+    deals.push({ key: 'c:' + c.id, project: null, client: c, column: clientStage(c) });
+  }
+  return deals;
+}
+// What the card shows: real invoiced money once there is an invoice, otherwise the estimate typed in.
+export function dealValue(d) {
+  if (d.project) {
+    const m = projectMoney(d.project.id);
+    if (d.column === 'done') return m.paid;
+    return m.invoiced || Math.round(+d.project.value || 0);
+  }
+  return Math.round(+d.client?.value || 0);
+}
+export function dealOverdue(d) {
+  const invs = d.project ? projectMoney(d.project.id).invoices : d.client ? liveInvoices().filter((i) => i.clientId === d.client.id) : [];
+  return invs.some((i) => !i.archived && calcInvoice(i).status === 'overdue');
+}
 export const setClientStage = (id, stage) => patch('clients', id, { stage });
 export const setClientStep = (id, step) => patch('clients', id, { step, stage: 'prospect' });
