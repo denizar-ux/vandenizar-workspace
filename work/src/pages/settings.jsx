@@ -482,10 +482,10 @@ export function TrashPage() {
 export function MorePage() {
   useStore(); const s = useSync();
   const rows = [
-    ['Calendar', 'Agenda, shoots and deadlines', 'calendar', '/calendar'],
-    ['Invoices', 'Create and track invoices', 'file', '/invoices'],
-    ['Clients', 'Pipeline and client list', 'users', '/clients'],
     ['Finance', 'Business income, expenses and profit', 'wallet', '/finance'],
+    ['Calendar', 'Agenda, shoots and deadlines', 'calendar', '/calendar'],
+    ['Clients', 'Pipeline and client list', 'users', '/clients'],
+    ['Invoices', 'Create and track invoices', 'file', '/invoices'],
     ['Resources', 'Links, references and saved things', 'link', '/more/resources'],
     ['Settings', 'Account, notifications, defaults', 'settings', '/settings'],
     ['Trash', 'Deleted tasks, projects and content', 'trash', '/trash'],

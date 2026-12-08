@@ -116,8 +116,8 @@ const SIDE = [
   { id: 'finance', label: 'Finance', icon: 'wallet', path: '/finance' },
   { id: 'more', label: 'More', icon: 'menu', path: '/more' },
 ];
-// The phone dock holds five; Calendar and Invoice stay one tap away inside More.
-const DOCK = ['today', 'work', 'clients', 'finance', 'more'].map((id) => SIDE.find((s) => s.id === id));
+// The phone dock holds five; Calendar and Finance stay one tap away inside More.
+const DOCK = ['today', 'work', 'clients', 'invoices', 'more'].map((id) => SIDE.find((s) => s.id === id));
 function Sidebar({ nav }) {
   const s = useSync();
   const overdue = M.liveTasks().filter(M.isOverdue).length;
@@ -147,7 +147,7 @@ function Sidebar({ nav }) {
 
 function Dock({ nav }) {
   const tabs = DOCK;
-  const moreOn = ['more', 'settings', 'trash', 'search', 'calendar', 'invoices'].includes(nav);
+  const moreOn = ['more', 'settings', 'trash', 'search', 'calendar', 'finance'].includes(nav);
   return (
     <nav class="dock" aria-label="Main navigation">
       {tabs.map((t) => {
