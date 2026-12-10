@@ -8,6 +8,7 @@ import { TodayPage } from './today.jsx';
 import { FinancePage } from './finance.jsx';
 import { ClientsPage, ClientDetail } from './clients.jsx';
 import { ProjectDetail } from './projects.jsx';
+import { InvoiceEditor } from './invoices.jsx';
 import * as M from '../lib/model.js';
 
 const mountHost = (Comp, props) => { const host = document.createElement('div'); document.body.appendChild(host); render(h(Comp, props), host); return host; };
@@ -113,4 +114,19 @@ it('builds a WhatsApp link and records that the invoice was chased', () => {
 it('refuses to build a link from a phone number that is not there', () => {
   expect(M.waLink('', 'hi')).toBe('');
   expect(M.waLink('08', 'hi')).toBe('');
+});
+
+it('prints the saved signature on an invoice only when it is turned on, and freezes it on send', () => {
+  M.setSettings({ signature: { defaultOn: true, name: 'Denizar', title: 'Owner', image: 'data:image/png;base64,AAA' } });
+  const inv = M.newInvoice({ clientId: 'c1' });
+  expect(inv.sign).toMatchObject({ on: true, name: 'Denizar', title: 'Owner', image: '' });
+  expect(M.invoiceSignature(inv)).toEqual({ name: 'Denizar', title: 'Owner', image: 'data:image/png;base64,AAA' });
+  expect(M.invoiceSignature(get('invoices', 'i1'))).toBe(null);
+  const host = mountHost(InvoiceEditor, { id: inv.id });
+  expect(host.textContent).toContain('Using the signature saved in Settings.');
+  M.markSent(inv);
+  expect(get('invoices', inv.id).sign.image).toBe('data:image/png;base64,AAA');
+  M.setSettings({ signature: { defaultOn: false, name: '', title: '', image: 'data:image/png;base64,BBB' } });
+  expect(M.invoiceSignature(get('invoices', inv.id)).image).toBe('data:image/png;base64,AAA');
+  expect(M.newInvoice({}).sign.on).toBe(false);
 });

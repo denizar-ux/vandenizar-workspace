@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon.jsx';
-import { Field, TextInput, TextArea, Select, DateInput, MoneyInput, NumberInput, Chips, Empty, Segmented, copyText } from '../ui/kit.jsx';
+import { Field, TextInput, TextArea, Select, DateInput, MoneyInput, NumberInput, Chips, Empty, Segmented, copyText, Toggle } from '../ui/kit.jsx';
+import { SignaturePicker } from '../ui/signature.jsx';
 import { openOverlay, openMenu, toast, confirmDialog, SheetHead, SheetBody, SheetFoot, useMedia, DESKTOP_Q } from '../ui/overlay.jsx';
 import { PageHeader, BackBar, AddBtn, InvoicePill } from '../ui/parts.jsx';
 import { navigate, back } from '../lib/router.js';
@@ -336,6 +337,7 @@ export function InvoiceEditor({ id }) {
               <Field label="Notes" htmlFor="inv-notes"><TextArea id="inv-notes" value={inv.notes} onInput={(v) => set({ notes: v })} placeholder="Thank-you note, PO number, scope" /></Field>
             </div>
           </section>
+          <SignatureBlock inv={inv} s={s} set={set} />
         </div>
         <div class="stack">
           <section class="block">
@@ -360,6 +362,35 @@ export function InvoiceEditor({ id }) {
   );
 }
 
+// Signature (ttd) and signer name, printed under the notes when turned on.
+function SignatureBlock({ inv, s, set }) {
+  const g = inv.sign || { on: false, name: '', title: '', image: '' };
+  const setG = (ch) => set({ sign: { ...g, ...ch } });
+  const saved = s.signature.image;
+  const own = !!g.image && g.image !== saved;
+  const turnOn = (on) => setG(on && !inv.sign ? { on, name: s.signature.name || s.business.owner || '', title: s.signature.title || '' } : { on });
+  return (
+    <section class="block">
+      <div class="toggle-row">
+        <div><div class="block-title">Signature</div><div class="tr-sub">Print a signature and signer name at the bottom of the PDF.</div></div>
+        <Toggle checked={g.on} label="Signature on PDF" onChange={turnOn} />
+      </div>
+      {g.on && <div class="form" style={{ marginTop: 14 }}>
+        <div class="form-row">
+          <Field label="Signer name" htmlFor="inv-sg-name"><TextInput id="inv-sg-name" value={g.name} onInput={(v) => setG({ name: v })} placeholder={s.business.owner || 'Name'} /></Field>
+          <Field label="Title (optional)" htmlFor="inv-sg-title"><TextInput id="inv-sg-title" value={g.title} onInput={(v) => setG({ title: v })} placeholder="e.g. Owner" /></Field>
+        </div>
+        <Field label="Signature image">
+          <SignaturePicker value={g.image || saved} onChange={(v) => setG({ image: v })}
+            emptyText="No image. Only the name is printed."
+            note={own ? 'This invoice uses its own signature.' : saved ? 'Using the signature saved in Settings.' : 'Save one in Settings → Freelance & invoices to reuse it, or add one just for this invoice.'}
+            extra={own && saved ? <button type="button" class="btn sm ghost" onClick={() => setG({ image: '' })}><Icon name="restore" size={15} />Use saved</button> : null} />
+        </Field>
+      </div>}
+    </section>
+  );
+}
+
 // ---------- preview & PDF (always English) ----------
 function openPreview(inv) { openOverlay((close) => <PreviewSheet id={inv.id} close={close} />, { kind: 'sheet', wide: true }); }
 function PreviewSheet({ id, close }) {
@@ -368,6 +399,7 @@ function PreviewSheet({ id, close }) {
   const from = M.invoiceIssuer(inv);
   const to = M.invoiceRecipient(inv) || {};
   const project = inv.projectSnapshot?.name || get('pmProjects', inv.projectId)?.name;
+  const sig = M.invoiceSignature(inv);
   const m = (v) => fmtMoney(v, inv.currency);
   const Label = ({ children }) => <div class="paper-label">{children}</div>;
   return (
@@ -397,6 +429,12 @@ function PreviewSheet({ id, close }) {
           </div>
           {c.payments.length > 0 && <div style={{ marginTop: 18 }}><Label>Payments received</Label>{c.payments.map((p) => <div class="row between"><span>{fmtFull(p.date)} · {p.kind || p.method}</span><span class="tnum">{m(p.amount)}</span></div>)}</div>}
           {[['Payment instructions', inv.paymentInstructions], ['Terms', inv.terms], ['Notes', inv.notes]].filter(([, v]) => v).map(([k, v]) => <div style={{ marginTop: 16 }}><Label>{k}</Label><div style={{ whiteSpace: 'pre-wrap' }}>{v}</div></div>)}
+          {sig && <div class="paper-sign">
+            <div class="paper-sign-img">{sig.image && <img src={sig.image} alt="Signature" />}</div>
+            <div class="paper-sign-line" />
+            {sig.name && <div class="strong">{sig.name}</div>}
+            {sig.title && <div class="muted">{sig.title}</div>}
+          </div>}
         </div>
       </SheetBody>
     </>
@@ -475,6 +513,23 @@ export async function buildInvoicePdf(inv) {
   block('Payment instructions', inv.paymentInstructions);
   block('Terms', inv.terms);
   block('Notes', inv.notes);
+  const sig = M.invoiceSignature(inv);
+  if (sig) {
+    // Right-aligned: signature image, a rule, then the name and title under it.
+    const bw = 62, bx = R - bw, cx = bx + bw / 2;
+    let iw = 0, ih = 0;
+    if (sig.image) {
+      try { const pr = doc.getImageProperties(sig.image); const k = Math.min(54 / pr.width, 24 / pr.height); iw = pr.width * k; ih = pr.height * k; } catch { iw = 0; }
+    }
+    pageBreak(Math.max(ih, 14) + 22);
+    y += 4;
+    const imgTop = y, area = Math.max(ih, 14);
+    if (iw) doc.addImage(sig.image, 'PNG', cx - iw / 2, imgTop + area - ih, iw, ih);
+    y = imgTop + area + 2;
+    doc.setDrawColor(...muted); doc.setLineWidth(0.3); doc.line(bx, y, R, y); y += 5;
+    if (sig.name) { doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...ink); doc.text(sig.name, cx, y, { align: 'center' }); y += 4.6; }
+    if (sig.title) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...muted); doc.text(sig.title, cx, y, { align: 'center' }); y += 4.6; }
+  }
   const pages = doc.getNumberOfPages();
   if (!inv.sentAt && c.paid === 0) for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFont('helvetica', 'bold'); doc.setFontSize(90); doc.setTextColor(236, 235, 230); doc.text('DRAFT', 105, 170, { align: 'center', angle: 30 }); }
   for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...muted); doc.text(`${inv.number}  ·  Page ${i} of ${pages}`, R, 288, { align: 'right' }); doc.text(from.name || '', L, 288); }

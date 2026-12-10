@@ -110,12 +110,14 @@ export const DEFAULT_SETTINGS = {
   defaultTermsDays: 14,
   defaultTermsText: 'Payment due within 14 days of the invoice date. Final files are delivered after full payment.',
   paymentInstructions: '',
+  // Optional signature (ttd) at the bottom of the invoice PDF. image is a small PNG data URL.
+  signature: { defaultOn: false, name: '', title: '', image: '' },
 };
 
 export function settings() {
   const s = get('meta', 'pmSettings');
   if (!s) return DEFAULT_SETTINGS;
-  return { ...DEFAULT_SETTINGS, ...s, defaultCategory: s.defaultCategory || s.defaultWorkspace || DEFAULT_SETTINGS.defaultCategory, business: { ...DEFAULT_SETTINGS.business, ...(s.business || {}) } };
+  return { ...DEFAULT_SETTINGS, ...s, defaultCategory: s.defaultCategory || s.defaultWorkspace || DEFAULT_SETTINGS.defaultCategory, business: { ...DEFAULT_SETTINGS.business, ...(s.business || {}) }, signature: { ...DEFAULT_SETTINGS.signature, ...(s.signature || {}) } };
 }
 export const setSettings = (ch) => put('meta', { ...settings(), ...(typeof ch === 'function' ? ch(settings()) : ch), id: 'pmSettings' });
 export const meta = (id, fallback) => get('meta', id) || fallback;
@@ -405,13 +407,24 @@ export function newInvoice(p = {}) {
     id: uid(), number: num, clientId, projectId: project?.id || '', date, dueDate: addDays(date, +s.defaultTermsDays || 14), termsDays: +s.defaultTermsDays || 14,
     currency: s.defaultCurrency, items: [{ id: uid(), desc: project ? project.name : '', qty: 1, rate: 0 }],
     discountType: 'none', discountValue: 0, notes: '', terms: s.defaultTermsText, paymentInstructions: s.paymentInstructions,
+    sign: { on: !!s.signature.defaultOn, name: s.signature.name || s.business.owner || '', title: s.signature.title || '', image: '' },
     sentAt: null, archived: false, clientSnapshot: clientSnapshot(clientId), projectSnapshot: project ? { name: project.name } : null, issuer: null, ...p,
   });
 }
 export function invoiceRecipient(inv) { return inv.sentAt ? inv.clientSnapshot || clientSnapshot(inv.clientId) : clientSnapshot(inv.clientId) || inv.clientSnapshot; }
 export function invoiceIssuer(inv) { return inv.sentAt && inv.issuer ? inv.issuer : settings().business; }
+// The signature printed on an invoice, or null when it is turned off. An invoice without its own
+// image uses the one saved in Settings; sending the invoice freezes that image onto it.
+export function invoiceSignature(inv) {
+  const g = inv && inv.sign;
+  if (!g || !g.on) return null;
+  const image = g.image || settings().signature.image || '';
+  if (!image && !g.name && !g.title) return null;
+  return { name: g.name || '', title: g.title || '', image };
+}
 export function markSent(inv) {
-  patch('invoices', inv.id, { sentAt: Date.now(), clientSnapshot: clientSnapshot(inv.clientId) || inv.clientSnapshot, issuer: { ...settings().business }, projectSnapshot: inv.projectId ? { name: get('pmProjects', inv.projectId)?.name || '' } : null });
+  const sig = invoiceSignature(inv);
+  patch('invoices', inv.id, { ...(sig && !inv.sign.image && sig.image ? { sign: { ...inv.sign, image: sig.image } } : {}), sentAt: Date.now(), clientSnapshot: clientSnapshot(inv.clientId) || inv.clientSnapshot, issuer: { ...settings().business }, projectSnapshot: inv.projectId ? { name: get('pmProjects', inv.projectId)?.name || '' } : null });
 }
 export function recordPayment(inv, p) {
   if (!inv.sentAt) markSent(inv);

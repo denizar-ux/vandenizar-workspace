@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui/Icon.jsx';
-import { Field, TextInput, TextArea, Select, TimeInput, NumberInput, Segmented, ListEditor, Empty, copyText, ColorDots } from '../ui/kit.jsx';
+import { Field, TextInput, TextArea, Select, TimeInput, NumberInput, Segmented, ListEditor, Empty, copyText, ColorDots, Toggle } from '../ui/kit.jsx';
 import { toast, confirmDialog, openMenu, openOverlay, SheetHead, SheetBody, SheetFoot } from '../ui/overlay.jsx';
 import { PageHeader, fmtAgo, CategoryField, openCategorySheet } from '../ui/parts.jsx';
 import { WorkflowPicker } from './projects.jsx';
 import { Group, ContentSection } from './settings-content.jsx';
+import { SignaturePicker } from '../ui/signature.jsx';
 import { navigate } from '../lib/router.js';
 import { all, patch, remove, useStore, exportAll, wipeAll, counts } from '../lib/db.js';
 import * as C from '../content/model.js';
@@ -190,6 +191,8 @@ function CategoriesSection() {
 function FreelanceSection({ s }) {
   const b = s.business;
   const setB = (ch) => set({ business: { ...b, ...ch } });
+  const sg = s.signature;
+  const setSg = (ch) => set({ signature: { ...sg, ...ch } });
   return (
     <>
       <Group title="Business details" hint="Printed on your invoices">
@@ -203,6 +206,14 @@ function FreelanceSection({ s }) {
         <div class="form-row"><Field label="Default currency" htmlFor="i-cur"><Select id="i-cur" value={s.defaultCurrency} onChange={(v) => set({ defaultCurrency: v })} options={Object.keys(CURRENCIES)} /></Field><Field label="Payment terms (days)" htmlFor="i-days"><NumberInput id="i-days" value={s.defaultTermsDays} onChange={(v) => set({ defaultTermsDays: +v || 0 })} /></Field></div>
         <Field label="Terms text" htmlFor="i-terms"><TextArea id="i-terms" value={s.defaultTermsText} onInput={(v) => set({ defaultTermsText: v })} /></Field>
         <Field label="Payment instructions" htmlFor="i-pay" hint="Printed on new invoices."><TextArea id="i-pay" value={s.paymentInstructions} onInput={(v) => set({ paymentInstructions: v })} placeholder={'Bank BCA\nAccount name\nAccount number'} /></Field>
+      </Group>
+      <Group title="Signature" hint="Optional. Printed at the bottom of an invoice when it is turned on there">
+        <div class="toggle-row">
+          <div><div class="tr-title">On new invoices</div><div class="tr-sub">Turn the signature on by default. You can still switch it per invoice.</div></div>
+          <Toggle checked={sg.defaultOn} label="Signature on new invoices" onChange={(v) => setSg({ defaultOn: v })} />
+        </div>
+        <div class="form-row"><Field label="Signer name" htmlFor="sg-name"><TextInput id="sg-name" value={sg.name} onInput={(v) => setSg({ name: v })} placeholder={b.owner || 'Your name'} /></Field><Field label="Title (optional)" htmlFor="sg-title"><TextInput id="sg-title" value={sg.title} onInput={(v) => setSg({ title: v })} placeholder="e.g. Owner" /></Field></div>
+        <Field label="Signature image"><SignaturePicker value={sg.image} onChange={(v) => setSg({ image: v })} note="Upload a photo or scan of your signature on white paper (the background is removed), or draw it here." /></Field>
       </Group>
     </>
   );
