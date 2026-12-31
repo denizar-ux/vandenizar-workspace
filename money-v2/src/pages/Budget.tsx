@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
-import { Plus, Repeat, Pause, ExternalLink, Trash2 } from 'lucide-react'
+import { Plus, Repeat, ExternalLink, Trash2, Target, ChevronRight } from 'lucide-react'
 import * as M from '../lib/money'
-import { today, fmtDay, fmtShort, relDay, addDays, diffDays } from '../lib/date'
+import { today, fmtDay, fmtShort, relDay, relIn, addDays, diffDays } from '../lib/date'
 import { go, useRoute, setQ } from '../lib/router'
 import { get, remove } from '../lib/store'
 import { safeUrl } from '../lib/prefs'
@@ -18,7 +18,7 @@ export default function Budget() {
     <main className="main wide">
       <PageHead eyebrow="Plan ahead" title={tab === 'budgets' ? 'Budget' : 'Recurring'} />
       <div className="stack" style={{ gap: 16 }}>
-        <Segmented label="Section" className="seg-fit" value={tab} onChange={(v) => setQ({ tab: v })} options={[{ value: 'budgets', label: 'Budgets', count: M.budgets().length || undefined }, { value: 'recurring', label: 'Recurring & subscriptions' }]} />
+        <Segmented label="Section" className="seg-fit" value={tab} onChange={(v) => setQ({ tab: v })} options={[{ value: 'budgets', label: 'Budgets', count: M.budgets().length || undefined }, { value: 'recurring', label: 'Recurring' }]} />
         {tab === 'budgets' ? <Budgets /> : <Recurring />}
       </div>
     </main>
@@ -29,36 +29,35 @@ export default function Budget() {
 const rangeText = (b: M.Budget, s: ReturnType<typeof M.budgetState>) => b.period === 'week' ? `This week · ${fmtShort(s.r.start)}–${fmtShort(s.r.end)}` : b.period === 'month' ? 'This month' : `${fmtShort(s.r.start)}–${fmtShort(s.r.end)}`
 
 function Budgets() {
-  const [edit, setEdit] = useState<Partial<M.Budget> | null>(null)
+  const r = useRoute()
+  const [edit, setEdit] = useState<Partial<M.Budget> | null>(r.q.new ? { period: 'month', catId: '' } : null)
   const [f, setF] = useState<'all' | M.Period>('all')
-  const list = M.budgets().filter((b) => f === 'all' || b.period === f).sort((a, b) => (a.catId ? 1 : 0) - (b.catId ? 1 : 0) || ['week', 'month', 'custom'].indexOf(a.period) - ['week', 'month', 'custom'].indexOf(b.period) || M.budgetName(a).localeCompare(M.budgetName(b)))
+  const list = M.budgets().filter((b) => f === 'all' || b.period === f).sort((a, b) => (a.catId ? 1 : 0) - (b.catId ? 1 : 0) || M.budgetState(b).pct - M.budgetState(a).pct || M.budgetName(a).localeCompare(M.budgetName(b)))
   const month = M.stats(M.periodRange('month'))
   const covered = new Set(M.budgets().filter((b) => b.period === 'month' && b.catId).map((b) => M.topCatId(b.catId)))
   const loose = Object.entries(month.byCat).filter(([id, v]) => v > 0 && !covered.has(id) && id !== 'fee').sort((a, b) => b[1] - a[1])
   return (
     <>
       <div className="row gap8 wrap between">
-        <Chips label="Period" value={f} onChange={setF} options={[{ value: 'all', label: 'All' }, { value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }, { value: 'custom', label: 'Custom' }]} />
+        {new Set(M.budgets().map((b) => b.period)).size > 1 ? <Chips label="Period" value={f} onChange={setF} options={[{ value: 'all', label: 'All' }, { value: 'week', label: 'Weekly' }, { value: 'month', label: 'Monthly' }, { value: 'custom', label: 'Custom' }]} /> : <span />}
         <Button variant="primary" icon={<Plus size={17} />} onClick={() => setEdit({ period: 'month', catId: '' })}>New budget</Button>
       </div>
       {list.length ? (
-        <div className="cards">
+        <div className="buds">
           {list.map((b) => {
             const s = M.budgetState(b)
-            const tint = !s.active ? 'pcard-plain' : s.status === 'over' ? 'tint-rose' : s.status === 'warn' ? 'tint-peach' : b.catId ? 'pcard-plain' : 'tint-butter'
             return (
-              <article key={b.id} className={cx('pcard', tint)}>
-                <button className="pcard-open" onClick={() => setEdit(b)}>
-                  <span className="pcard-top"><span className="eyebrow">{M.PERIOD_LABEL[b.period]} · {rangeText(b, s)}</span>{b.catId && <CatIc id={b.catId} size={16} />}</span>
-                  <span className="pcard-title">{M.budgetName(b)}</span>
-                  <span className="tnum budget-big">{s.left >= 0 ? <>{M.rp(s.left)} <span className="muted">left</span></> : <><span className="neg">{M.rp(-s.left)}</span> <span className="muted">over</span></>}</span>
+              <article key={b.id} className={cx('bud', !b.catId && 'bud-all')}>
+                <button type="button" className="bud-open" onClick={() => setEdit(b)} aria-label={`Edit ${M.budgetName(b)} budget`}>
+                  {b.catId ? <CatIc id={b.catId} /> : <span className="ic ic-blue"><Target size={21} /></span>}
+                  <span className="bud-main">
+                    <span className="bud-row"><span className="li-title">{M.budgetName(b)}</span><b className={cx('tnum', s.left < 0 && !M.hidden() && 'neg')}>{s.left > 0 ? `${M.rp(s.left)} left` : s.left === 0 ? 'All used' : `${M.rp(-s.left)} over`}</b></span>
+                    <Bar pct={s.pct} status={s.status} />
+                    <span className="bud-row small muted tnum"><span>{M.rp(s.spent)} of {M.rpc(b.amount)}</span><span>{!s.active ? (s.r.start > today() ? `Starts ${relIn(s.r.start)}` : 'Ended') : s.perDay ? `${M.rpc(s.perDay)} a day` : `${s.daysLeft} day${s.daysLeft === 1 ? '' : 's'} left`}</span></span>
+                    {(b.period !== 'month' || !b.catId) && <span className="small muted">{M.PERIOD_LABEL[b.period]}, {rangeText(b, s).toLowerCase() === 'this month' ? 'resets on the 1st' : rangeText(b, s)}</span>}
+                  </span>
                 </button>
-                <Bar pct={s.pct} status={s.status} />
-                <div className="row between wrap small ink2 tnum" style={{ gap: "4px 12px" }}>
-                  <span>{M.rp(s.spent)} of {M.rp(b.amount)}</span>
-                  <span>{!s.active ? (s.r.start > today() ? `Starts ${relDay(s.r.start).toLowerCase()}` : 'Ended') : s.perDay ? `${M.rpc(s.perDay)}/day · ${s.daysLeft}d left` : `${s.daysLeft}d left`}</span>
-                </div>
-                {b.catId && <button className="linkbtn" style={{ alignSelf: 'flex-start', padding: 0 }} onClick={() => go('history', { cat: b.catId })}>See transactions</button>}
+                {b.catId && <button type="button" className="iconbtn" aria-label={`See ${M.budgetName(b)} transactions`} title="See transactions" onClick={() => go('history', { cat: b.catId })}><ChevronRight size={20} /></button>}
               </article>
             )
           })}
@@ -72,13 +71,13 @@ function Budgets() {
           <div className="list">
             {loose.map(([id, v]) => (
               <button key={id} className="li" onClick={() => setEdit({ period: 'month', catId: id, amount: Math.ceil(v / 50000) * 50000 })}>
-                <CatIc id={id} /><span className="li-main"><span className="li-title">{M.catShort(id)}</span><span className="li-sub">Spent {M.rp(v)} this month</span></span><span className="linkbtn">Set budget</span>
+                <CatIc id={id} /><span className="li-main"><span className="li-title">{M.catShort(id)}</span><span className="li-sub">{M.rp(v)} spent</span></span><span className="linkbtn">Set budget</span>
               </button>
             ))}
           </div>
         </section>
       )}
-      {edit && <BudgetSheet b={edit} onClose={() => setEdit(null)} />}
+      {edit && <BudgetSheet b={edit} onClose={() => { setEdit(null); if (r.q.new) setQ({ new: '' }) }} />}
     </>
   )
 }
@@ -173,7 +172,7 @@ function RecurSheet({ r, onClose }: { r: Partial<M.Recur>; onClose: () => void }
   const [type, setType] = useState<M.Recur['type']>(r.type || 'expense')
   const [amt, setAmt] = useState(r.amount ? String(r.amount) : '')
   const [catId, setCat] = useState(r.catId || '')
-  const [acc, setAcc] = useState(r.accountId || M.accounts()[0]?.id || '')
+  const [acc, setAcc] = useState(r.accountId || M.allowance()?.acc.id || M.accounts()[0]?.id || '')
   const [to, setTo] = useState(r.toAccountId || '')
   const [freq, setFreq] = useState<M.Freq>(r.freq || 'month')
   const [every, setEvery] = useState(r.every || 1)

@@ -107,8 +107,8 @@ export function saveCat(c: Partial<Cat> & { kind: Cat['kind'] }) {
 export const hideCat = (id: string) => { const c = cat(id); if (c) put(C.cat, { ...c, hidden: true }) }
 
 // ---------- settings ----------
-export interface Settings { name: string; allowanceAcc: string; activeTag: string; totalBudget?: number }
-export const settings = (): Settings => ({ name: 'Denizar', allowanceAcc: '', activeTag: '', ...(get('meta', 'money') || {}) })
+export interface Settings { name: string; allowanceAcc: string; activeTag: string; totalBudget?: number; remindTime: string }
+export const settings = (): Settings => ({ name: 'Denizar', allowanceAcc: '', activeTag: '', remindTime: '21:00', ...(get('meta', 'money') || {}) })
 export const setSettings = (ch: Partial<Settings>) => put('meta', { ...(get('meta', 'money') || {}), ...ch, id: 'money' })
 
 // ---------- lookups ----------

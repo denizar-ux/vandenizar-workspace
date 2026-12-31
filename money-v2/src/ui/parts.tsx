@@ -18,10 +18,10 @@ export function txTitle(x: M.Tx) {
 export function TxRow({ x, showDate }: { x: M.Tx; showDate?: boolean }) {
   const a = M.account(x.accountId)
   const sub = [
-    x.type === 'expense' || x.type === 'income' ? (x.note ? M.catLabel(x.catId) : M.cat(x.catId)?.parentId ? M.catLabel(x.catId).split(' · ')[0] : '') : x.type === 'transfer' && x.note ? `${M.accName(x.accountId)} → ${M.accName(x.toAccountId)}` : '',
+    x.type === 'expense' || x.type === 'income' ? (x.note ? M.catShort(x.catId) : M.cat(x.catId)?.parentId ? M.catShort(M.topCatId(x.catId)) : '') : x.type === 'transfer' && x.note ? `${M.accName(x.accountId)} → ${M.accName(x.toAccountId)}` : '',
     x.type !== 'transfer' ? a?.name : '',
     showDate ? relDay(x.date) : x.time ? x.time.replace(':', '.') : '',
-  ].filter(Boolean).join(' · ')
+  ].filter((v, i, a) => v && a.indexOf(v) === i).join(' · ')
   const sign = x.type === 'income' ? 1 : x.type === 'expense' ? -1 : x.type === 'adjust' ? Math.sign(x.amount) : x.type === 'debt' ? (x.action === 'borrow' || x.action === 'collect' ? 1 : -1) : 0
   const Ic = x.type === 'transfer' ? ArrowLeftRight : x.type === 'adjust' ? Scale : x.type === 'debt' ? HandCoins : null
   return (

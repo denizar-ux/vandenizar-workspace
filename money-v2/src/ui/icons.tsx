@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { tone, catIcon, catTone, type Account } from '../lib/money'
 import { cx } from './kit'
+import { Glyph, hasArt } from './glyphs'
 
 export const CAT_ICONS: Record<string, any> = {
   food: Utensils, fuel: Fuel, coffee: Coffee, bag: ShoppingBag, car: Car, home: House, heart: Heart, tv: Tv, camera: Camera, health: HeartPulse,
@@ -14,9 +15,16 @@ export const CAT_ICONS: Record<string, any> = {
   book: Book, tools: Wrench, save: PiggyBank, wallet: Wallet, invest: TrendingUp, bank: Landmark, beauty: Scissors, card: CreditCard, cash: Banknote,
 }
 
-export function CatIc({ id, size = 18, big }: { id?: string; size?: number; big?: boolean }) {
-  const I = CAT_ICONS[catIcon(id)] || Tag
-  return <span className={cx('ic', big && 'ic-lg', 'bg-' + catTone(id))} aria-hidden><I size={size} /></span>
+/** Picture for a category icon: the drawn one when it exists, else the outline icon. */
+export function IconArt({ icon, size = 26 }: { icon: string; size?: number }) {
+  if (hasArt(icon)) return <Glyph icon={icon} size={size} />
+  const I = CAT_ICONS[icon] || Tag
+  return <I size={Math.round(size * 0.78)} />
+}
+export const CatArt = ({ id, size = 26 }: { id?: string; size?: number }) => <IconArt icon={catIcon(id)} size={size} />
+export function CatIc({ id, size = 26, big }: { id?: string; size?: number; big?: boolean }) {
+  const icon = catIcon(id)
+  return <span className={cx('ic', big && 'ic-lg', hasArt(icon) ? 'ic-blue' : 'bg-' + catTone(id))} aria-hidden><IconArt icon={icon} size={size < 20 ? 22 : size} /></span>
 }
 export function AccIc({ a, size = 18 }: { a?: Account; size?: number }) {
   const I = !a ? Wallet : a.type === 'credit' ? CreditCard : a.type === 'cash' ? Banknote : a.type === 'invest' ? TrendingUp : a.type === 'ewallet' ? Smartphone : null

@@ -218,7 +218,8 @@ async function initWeb(ready: () => void) {
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); else pull() })
   window.addEventListener('pagehide', () => { flush() })
-  window.addEventListener('online', () => { flush(); pull() })
+  window.addEventListener('online', () => { flush(); pull(); notify() })
+  window.addEventListener('offline', () => notify())
   window.addEventListener('focus', () => pull())
   sb.auth.onAuthStateChange((evt, session) => {
     if (evt === 'SIGNED_IN') begin(session?.user)

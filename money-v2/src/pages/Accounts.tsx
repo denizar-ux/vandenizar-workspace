@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { Plus, ArrowLeftRight, Minus, Scale, List, Pencil, Trash2, Archive, HandCoins, ChevronDown } from 'lucide-react'
 import * as M from '../lib/money'
-import { today, fmtDay, relDay, fmtShort } from '../lib/date'
+import { today, fmtDay, relIn, fmtShort } from '../lib/date'
 import { go, useRoute, setQ } from '../lib/router'
 import { get, put, remove, uid } from '../lib/store'
 import { PageHead, Bar } from '../ui/Shell'
@@ -29,8 +29,9 @@ export default function Accounts() {
 
 // =========================== accounts ===========================
 function AccountList() {
-  const [open, setOpen] = useState<string | null>(null)
-  const [edit, setEdit] = useState<Partial<M.Account> | null>(null)
+  const q = useRoute().q
+  const [open, setOpen] = useState<string | null>(q.acc || null)
+  const [edit, setEdit] = useState<Partial<M.Account> | null>(q.new ? { type: 'bank', tone: 'cyan' } : null)
   const [showArch, setShowArch] = useState(false)
   const t = M.totals()
   const bal = M.balances()
@@ -66,8 +67,8 @@ function AccountList() {
           {showArch && <div className="list">{arch.map((a) => <AccRow key={a.id} a={a} onClick={() => setOpen(a.id)} />)}</div>}
         </section>
       )}
-      {open && <AccountSheet id={open} onClose={() => setOpen(null)} onEdit={(a) => { setOpen(null); setEdit(a) }} />}
-      {edit && <AccountEdit a={edit} onClose={() => setEdit(null)} />}
+      {open && <AccountSheet id={open} onClose={() => { setOpen(null); if (q.acc) setQ({ acc: '' }) }} onEdit={(a) => { setOpen(null); setEdit(a) }} />}
+      {edit && <AccountEdit a={edit} onClose={() => { setEdit(null); if (q.new) setQ({ new: '' }) }} />}
     </>
   )
 }
@@ -181,7 +182,7 @@ function Debts() {
           {live.map(({ d, s }) => (
             <button key={d.id} className="li" onClick={() => setOpen(d.id)}>
               <span className={cx('ic', d.direction === 'lent' ? 'bg-sage' : 'bg-rose')}><HandCoins size={18} /></span>
-              <span className="li-main"><span className="li-title">{d.person}</span><span className="li-sub">{d.direction === 'lent' ? 'Owes you' : 'You owe'}{s.settled ? ` · ${M.rp(s.settled)} paid back` : ''}{d.due ? ` · due ${relDay(d.due).toLowerCase()}` : ''}</span></span>
+              <span className="li-main"><span className="li-title">{d.person}</span><span className="li-sub">{d.direction === 'lent' ? 'Owes you' : 'You owe'}{s.settled ? ` · ${M.rp(s.settled)} paid back` : ''}{d.due ? ` · due ${relIn(d.due)}` : ''}</span></span>
               <span className={cx('tx-amt tnum', d.direction === 'lent' ? 'pos' : 'neg')}>{M.rp(s.left)}</span>
             </button>
           ))}

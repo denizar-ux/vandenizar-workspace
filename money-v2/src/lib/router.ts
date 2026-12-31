@@ -16,4 +16,12 @@ export function go(view: View, q: Record<string, string> = {}) {
   try { window.scrollTo({ top: 0 }) } catch { /* */ }
 }
 export const setQ = (q: Record<string, string>) => { cur = { view: cur.view, q: { ...cur.q, ...q } }; ls.forEach((l) => l()) }
+// A quick link opened while the app is already running only changes the #part.
+export function onHash(open: (t: 'expense' | 'income' | 'transfer') => void) {
+  window.addEventListener('hashchange', () => {
+    const t = location.hash.replace(/^#\/?/, '').toLowerCase()
+    if (t === 'expense' || t === 'income' || t === 'transfer') open(t)
+    else if ((VIEWS as string[]).includes(t)) go(t as View)
+  })
+}
 export const useRoute = () => useSyncExternalStore((l) => { ls.add(l); return () => { ls.delete(l) } }, () => cur)

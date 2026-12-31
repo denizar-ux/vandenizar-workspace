@@ -56,7 +56,7 @@ export default function Stats() {
             <div className="calsum">
               <div><span className="eyebrow">Spent</span><b className="tnum">{M.rp(s.expense)}</b>{delta != null && <span className={cx('xs tnum', delta > 0 ? 'neg' : 'pos')}>{delta > 0 ? '▲' : '▼'} {Math.abs(Math.round(delta * 100))}% vs last {span}</span>}</div>
               <div><span className="eyebrow">Income</span><b className="tnum pos">{M.rp(s.income)}</b></div>
-              <div><span className="eyebrow">{s.net >= 0 ? 'Saved' : 'Short'}</span><b className={cx('tnum', s.net < 0 && 'neg')}>{M.rp(Math.abs(s.net))}</b>{s.income > 0 && <span className="xs muted tnum">{Math.round((s.net / s.income) * 100)}% of income</span>}</div>
+              <div><span className="eyebrow">{s.net >= 0 ? 'Saved' : 'Short'}</span><b className={cx('tnum', s.net < 0 && 'neg')}>{M.rp(Math.abs(s.net))}</b>{s.income > 0 && s.net >= 0 && <span className="xs muted tnum">{Math.round((s.net / s.income) * 100)}% of income</span>}</div>
             </div>
 
             <section className="card stack">
@@ -100,7 +100,7 @@ export default function Stats() {
                   {tags.slice(0, 8).map((t) => (
                     <button key={t.key} className="li" onClick={() => setTag(t.name)}>
                       <span className="ic bg-lavender"><TagIc size={17} /></span>
-                      <span className="li-main"><span className="li-title">#{t.name}</span><span className="li-sub">{t.count} entries · {t.first === t.last ? fmtShort(t.first) : `${fmtShort(t.first)} – ${fmtShort(t.last)}`}</span></span>
+                      <span className="li-main"><span className="li-title">#{t.name}</span><span className="li-sub">{t.count} {t.count === 1 ? 'entry' : 'entries'} · {t.first === t.last ? fmtShort(t.first) : `${fmtShort(t.first)} – ${fmtShort(t.last)}`}</span></span>
                       <span className="tx-amt tnum">{M.rp(t.out)}</span>
                     </button>
                   ))}
@@ -124,7 +124,7 @@ function DrillSheet({ id, r, kind, title, onClose }: { id: string; r: M.Range; k
   const subList = Object.entries(subs).sort((a, b) => b[1] - a[1])
   return (
     <Sheet open onClose={onClose} title={M.catShort(id)} wide>
-      <p className="muted tnum">{title} · {M.rp(total)} · {list.length} entries</p>
+      <p className="muted tnum">{title} · {M.rp(total)} · {list.length} {list.length === 1 ? 'entry' : 'entries'}</p>
       {subList.length > 1 && (
         <div className="card stack" style={{ gap: 10 }}>
           {subList.map(([sid, v]) => (

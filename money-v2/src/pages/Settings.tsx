@@ -1,40 +1,46 @@
-import React, { useRef, useState } from 'react'
-import { ArrowLeft, Plus, Download, Upload, Copy, EyeOff, Trash2 } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Plus, Download, Upload, Copy, EyeOff, Trash2 } from 'lucide-react'
 import * as M from '../lib/money'
-import { go } from '../lib/router'
+import { go, useRoute } from '../lib/router'
+import { pushSupported, pushOn, pushStatus, enablePush, disablePush, testPush, isIOS, isStandalone } from '../lib/push'
 import { store, saveFile, signOut } from '../lib/store'
 import { getTheme, setTheme, type Theme } from '../lib/theme'
 import { today } from '../lib/date'
 import { PageHead, SaveBadge } from '../ui/Shell'
-import { Accordion, Segmented, Chips, Sheet, Button, Field, toast, ask, copyOrShow, IconBtn, cx } from '../ui/kit'
-import { CatIc, CAT_ICONS } from '../ui/icons'
+import { Accordion, Segmented, Chips, Sheet, Button, Field, toast, ask, copyOrShow, cx } from '../ui/kit'
+import { CatIc, CAT_ICONS, IconArt } from '../ui/icons'
+import { TimeField } from '../ui/DateInput'
+import { SwitchRow } from './Budget'
 import { AccountPick } from '../ui/TxSheet'
 
-const URL_BASE = 'https://claude.ai/artifact/Hx9qR3uSi4rppmbHCroATj'
+const linkBase = () => (store.mode === 'web' ? location.origin + '/' : 'https://claude.ai/artifact/Hx9qR3uSi4rppmbHCroATj')
 
 export default function Settings() {
   const st = M.settings()
   const [name, setName] = useState(st.name)
   const [theme, setT] = useState<Theme>(getTheme())
   const c = M.counts()
+  const open = useRoute().q.open
   return (
     <main className="main">
-      <div className="phonetop"><IconBtn label="Back" onClick={() => go('home')}><ArrowLeft size={22} /></IconBtn><div className="grow" /><SaveBadge /></div>
-      <PageHead eyebrow="Money" title="Settings" actions={false} />
-      <div className="stack">
-        <Accordion title="You and the look" defaultOpen>
+      <PageHead title="Settings" />
+      <div className="stack narrow">
+        <SaveBadge />
+        <Accordion title="You and the look" defaultOpen={!open}>
           <Field label="Your name" htmlFor="s-name"><input id="s-name" className="input" value={name} onChange={(e) => setName(e.target.value)} onBlur={() => name.trim() !== st.name && M.setSettings({ name: name.trim() })} /></Field>
           <Field label="Appearance"><Segmented label="Appearance" value={theme} onChange={(v) => { setT(v); setTheme(v) }} options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} /></Field>
-          <AccountPick label="Daily allowance from" value={st.allowanceAcc} onChange={(v) => M.setSettings({ allowanceAcc: v })} allowCredit={false} />
-          <p className="small muted">Home splits this account's balance over the days left in the month.</p>
+          <AccountPick label="Daily allowance from" value={st.allowanceAcc || M.allowance()?.acc.id || ''} onChange={(v) => M.setSettings({ allowanceAcc: v })} allowCredit={false} />
+          <p className="small muted">Home shows this account's balance and splits it over the days left in the month.</p>
         </Accordion>
 
-        <Accordion title="Categories"><Categories /></Accordion>
+        <Accordion title="Categories" defaultOpen={open === 'cats'}><Categories /></Accordion>
+
+        {store.mode === 'web' && <Accordion title="Evening reminder" defaultOpen={open === 'remind'}><Reminder /></Accordion>}
 
         <Accordion title="Quick links">
           <p className="small muted">Save these as iPhone Shortcuts or Home Screen bookmarks. Each opens straight into a form.</p>
           {[['expense', 'New expense'], ['income', 'New income'], ['transfer', 'New transfer'], ['history', 'History'], ['budget', 'Budget'], ['stats', 'Stats']].map(([k, l]) => (
-            <div key={k} className="nrow"><div className="grow"><div className="nrow-title">{l}</div><div className="xs muted break">{URL_BASE}#{k}</div></div><Button size="sm" icon={<Copy size={15} />} onClick={() => copyOrShow(`${URL_BASE}#${k}`, 'Copy link', 'Link copied')}>Copy</Button></div>
+            <div key={k} className="nrow"><div className="grow"><div className="nrow-title">{l}</div><div className="xs muted break">{linkBase()}#{k}</div></div><Button size="sm" icon={<Copy size={15} />} onClick={() => copyOrShow(`${linkBase()}#${k}`, 'Copy link', 'Link copied')}>Copy</Button></div>
           ))}
         </Accordion>
 
@@ -43,7 +49,7 @@ export default function Settings() {
         {store.mode === 'web' && (
           <Accordion title="Account">
             <p className="small muted">Signed in as {store.email}.</p>
-            <Button onClick={async () => { if (await ask({ title: 'Sign out?', body: 'This clears the copy on this device. Your data stays in your account.', confirm: 'Sign out' }) === 'confirm') signOut() }}>Sign out</Button>
+            <Button onClick={async () => { if (await ask({ title: 'Sign out?', body: 'This clears the copy on this device. Your data stays in your account.', confirm: 'Sign out' }) === 'confirm') { if (pushOn()) await disablePush().catch(() => {}); signOut() } }}>Sign out</Button>
           </Accordion>
         )}
 
@@ -56,6 +62,35 @@ export default function Settings() {
         </Accordion>
       </div>
     </main>
+  )
+}
+
+function Reminder() {
+  const st = M.settings()
+  const [on, setOn] = useState(pushOn())
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { pushStatus().then(setOn) }, [])
+  if (!pushSupported()) return <p className="small muted">{isIOS() && !isStandalone() ? 'On iPhone, open Money from your Home Screen first: tap Share, then Add to Home Screen. Then come back here.' : 'This browser can\'t show notifications.'}</p>
+  const flip = async (v: boolean) => {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (v) { await enablePush(); if (!M.settings().remindTime) M.setSettings({ remindTime: '21:00' }); toast('Reminder is on for this device') } else { await disablePush(); toast('Reminder is off for this device') }
+      setOn(v)
+    } catch (e: any) { toast(e?.message || 'That didn\'t work', undefined, 'error') } finally { setBusy(false) }
+  }
+  const test = async () => {
+    setBusy(true)
+    try { const n = await testPush(); toast(n ? 'Sent. It should show up in a moment.' : 'No device is signed up yet', undefined, n ? undefined : 'error') } catch (e: any) { toast(e?.message || 'Could not send it', undefined, 'error') } finally { setBusy(false) }
+  }
+  return (
+    <>
+      <SwitchRow label="Remind me on this device" sub="Once a day. Tap it to open your categories." on={on} set={flip} />
+      {on && <>
+        <TimeField label="Time" value={st.remindTime} onChange={(v) => M.setSettings({ remindTime: v || '21:00' })} />
+        <Button onClick={test} disabled={busy}>Send a test</Button>
+      </>}
+    </>
   )
 }
 
@@ -136,9 +171,9 @@ function CatSheet({ c, onClose }: { c: Partial<M.Cat>; onClose: () => void }) {
     <Sheet open onClose={onClose} title={c.id ? 'Edit category' : 'New category'} footer={<Button variant="primary" size="lg" block onClick={save}>Save</Button>}>
       <Field label="Name" htmlFor="c-name"><input id="c-name" className="input" value={name} onChange={(e) => setName(e.target.value)} data-autofocus={!c.id || undefined} /></Field>
       <Field label="Icon">
-        <div className="iconpick">{Object.entries(CAT_ICONS).map(([k, I]) => <button key={k} type="button" className={cx('ipick', icon === k && 'on')} aria-label={k} aria-pressed={icon === k} onClick={() => setIcon(k)}><I size={18} /></button>)}</div>
+        <div className="iconpick">{Object.keys(CAT_ICONS).map((k) => <button key={k} type="button" className={cx('ipick', icon === k && 'on')} aria-label={k} aria-pressed={icon === k} onClick={() => setIcon(k)}><IconArt icon={k} size={24} /></button>)}</div>
       </Field>
-      <Field label="Color"><div className="row gap8 wrap">{M.TONES.map((t) => <button key={t} type="button" className={cx('swatch', 'bg-' + t, tn === t && 'on')} aria-label={t} onClick={() => setTn(t)} />)}</div></Field>
+      <Field label="Color" hint="Used for this category in Stats"><div className="row gap8 wrap">{M.TONES.map((t) => <button key={t} type="button" className={cx('swatch', 'bg-' + t, tn === t && 'on')} aria-label={t} onClick={() => setTn(t)} />)}</div></Field>
       {c.id && <>
         <Field label="Sub-categories">
           <div className="chips">

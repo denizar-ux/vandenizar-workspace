@@ -32,6 +32,17 @@ export function IconBtn({ label, children, className, ...rest }: React.ButtonHTM
 
 // ---------- Sheet ----------
 let openSheets = 0
+/** Height the on-screen keyboard covers, as --kb, so sheets stay above it (iOS doesn't resize the page). */
+function trackKeyboard() {
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null
+  if (!vv) return
+  const set = () => {
+    const gap = Math.round(window.innerHeight - vv.height - vv.offsetTop)
+    document.documentElement.style.setProperty('--kb', (gap > 80 ? gap : 0) + 'px')
+  }
+  vv.addEventListener('resize', set); vv.addEventListener('scroll', set)
+}
+trackKeyboard()
 export function Sheet({ open, onClose, title, children, footer, wide, label }: { open: boolean; onClose: () => void; title?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; wide?: boolean; label?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const prevFocus = useRef<Element | null>(null)
@@ -42,11 +53,14 @@ export function Sheet({ open, onClose, title, children, footer, wide, label }: {
     document.body.classList.add('sheet-open')
     const el = ref.current
     const t = setTimeout(() => {
+      if (el?.contains(document.activeElement)) return // already typing somewhere in it
       const auto = el?.querySelector<HTMLElement>('[data-autofocus]')
       ;(auto || el)?.focus({ preventScroll: true } as any)
     }, 30)
     const onKey = (e: KeyboardEvent) => {
-      if (!el || !el.contains(document.activeElement) && document.activeElement !== document.body) return
+      // Only the sheet on top reacts, even before focus has moved into it.
+      const all = document.querySelectorAll('.sheet-layer > .sheet')
+      if (!el || all[all.length - 1] !== el) return
       if (e.key === 'Escape') { e.stopPropagation(); onClose() }
       if (e.key === 'Tab') {
         const f = Array.from(el.querySelectorAll<HTMLElement>('button,[href],input,select,textarea,[tabindex]:not([tabindex="-1"])')).filter((x) => !x.hasAttribute('disabled') && x.offsetParent !== null)

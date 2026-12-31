@@ -17,14 +17,18 @@ export default function Login() {
   }
   return (
     <main className="main login">
-      <div className="brand-mini">vandenizar <span>/ money</span></div>
-      <h1 className="page-title mt24">Sign in.</h1>
-      <p className="muted mt8">Use your Vandenizar account. Your money data syncs between your iPhone and Mac.</p>
-      <form className="stack mt24" onSubmit={submit} noValidate>
-        <Field label="Email" htmlFor="l-email"><input id="l-email" className="input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
-        <Field label="Password" htmlFor="l-pw" error={err || undefined}><input id="l-pw" className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
-        <Button type="submit" variant="primary" size="lg" block disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
-      </form>
+      <header className="bk-head">
+        <div className="topbar"><span className="brand">vandenizar<span> money</span></span></div>
+        <div className="bk-title"><h1>Sign in</h1></div>
+      </header>
+      <div className="stack">
+        <p className="muted">Use your Vandenizar account. Your data syncs between your iPhone and Mac.</p>
+        <form className="stack" onSubmit={submit} noValidate>
+          <Field label="Email" htmlFor="l-email"><input id="l-email" className="input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+          <Field label="Password" htmlFor="l-pw" error={err || undefined}><input id="l-pw" className="input" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+          <Button type="submit" variant="primary" size="lg" block disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        </form>
+      </div>
     </main>
   )
 }

@@ -1,35 +1,20 @@
-import React, { useEffect, useState } from 'react'
-import { ArrowRight, Plus, Minus, ArrowLeftRight, Tag as TagIc, AlertCircle, Repeat, SkipForward, Target, Wallet, CreditCard, TrendingUp, ChevronDown } from 'lucide-react'
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ChevronRight, Eye, EyeOff, ReceiptText, Tag as TagIc, SkipForward, Wallet, AlertCircle, Repeat, CreditCard, TrendingUp, Plus, Bell } from 'lucide-react'
 import * as M from '../lib/money'
-import { today, addDays, fmtDay, greeting, nowTime, relDay, monthLabel, monthShort, diffDays, shiftYm, monthEnd, daysInMonth } from '../lib/date'
+import { today, addDays, fmtDay, relDay, relIn, monthLabel, monthShort, diffDays, shiftYm, monthEnd, daysInMonth } from '../lib/date'
 import { go } from '../lib/router'
-import { PhoneActions } from '../ui/Shell'
+import { pref, setPref } from '../lib/prefs'
+import { store } from '../lib/store'
+import { pushSupported, pushOn, enablePush } from '../lib/push'
+import { TopBar, toggleHidden } from '../ui/Shell'
 import { Button, toast, cx, Menu } from '../ui/kit'
 import { openTx } from '../ui/TxSheet'
 import { TxRow } from '../ui/parts'
-import { CatIc } from '../ui/icons'
+import { CatIc, CatArt } from '../ui/icons'
+import { Glyph } from '../ui/glyphs'
 import { openBalances, needsBalances } from '../ui/Balances'
 
-/** Rupiah with a small, quiet "Rp" so the number carries the weight. */
-function Money({ n }: { n: number }) {
-  if (M.hidden()) return <>•••</>
-  const v = Math.round(n || 0)
-  return <>{v < 0 ? '−' : ''}<small className="rp">Rp</small>{M.rp(Math.abs(v)).replace(/^Rp/, '')}</>
-}
-
-/** Striped budget bar with the percentage inside. Hidden mode shows no shape. */
-function StripeBar({ pct }: { pct: number }) {
-  const h = M.hidden()
-  const p = Math.max(0, Math.min(1, pct || 0))
-  return (
-    <span className={cx('sbar', pct > 1 && 'over', pct > 0.85 && pct <= 1 && 'warn')} role="progressbar" aria-valuenow={h ? undefined : Math.round(pct * 100)} aria-valuemin={0} aria-valuemax={100}>
-      <span className="sbar-fill" style={{ width: h ? 0 : p * 100 + '%' }} />
-      <span className="sbar-pct tnum">{h ? '•••' : Math.round((pct || 0) * 100) + '%'}</span>
-    </span>
-  )
-}
-
-/** Six months of spending as rounded bars; tap a month to read it. */
+/** Six months of spending as bars; tap a month to read it. */
 function SpendingBars({ ym }: { ym: string }) {
   const [sel, setSel] = useState(5)
   const months = Array.from({ length: 6 }, (_, i) => {
@@ -39,27 +24,68 @@ function SpendingBars({ ym }: { ym: string }) {
   })
   const max = Math.max(1, ...months.map((x) => x.out))
   const cur = months[sel], prev = months[sel - 1]
-  const delta = prev && prev.out && sel < 5 ? (cur.out - prev.out) / prev.out : null
   const hide = M.hidden()
+  // A finished month compares with the whole month before it; the running month with the same stretch of last month, from day 7.
+  let delta: number | null = null, against = ''
+  if (sel < 5) { if (prev && prev.out) { delta = (cur.out - prev.out) / prev.out; against = monthShort(prev.m) } } else {
+    const dayN = +today().slice(8), pm = shiftYm(ym, -1)
+    const same = M.spentIn({ start: pm + '-01', end: `${pm}-${String(Math.min(dayN, daysInMonth(pm + '-01'))).padStart(2, '0')}` })
+    if (dayN >= 7 && same > 0) { delta = (cur.out - same) / same; against = 'this point last month' }
+  }
   return (
-    <section className={cx('bars-card', hide && 'is-hidden')}>
-      <div className="section-head"><h2 className="h2 grow">Spending activity</h2><button className="pill-soft" onClick={() => go('stats')}>Stats <ArrowRight size={13} /></button></div>
-      <div className="bars-body">
-        <div className="bars-num">
-          <span className="bn-amt tnum">{M.rpc(cur.out)}</span>
-          <span className="bn-sub">{monthLabel(cur.m)}{sel === 5 ? ' so far' : ''}</span>
-          {delta != null && isFinite(delta) && !hide && <span className={cx('bn-delta tnum', delta > 0 ? 'up' : 'down')}>{delta > 0 ? '▲' : '▼'} {Math.abs(Math.round(delta * 100))}% vs {monthShort(prev.m)}</span>}
-          <span className="bn-inc tnum">Income {M.rp(cur.inc)}</span>
+    <section className="card barcard">
+      <div className="barhead">
+        <div>
+          <div className="small muted">{monthLabel(cur.m)}{sel === 5 ? ', spent so far' : ', spent'}</div>
+          <div className="bigfig tnum">{M.rp(cur.out)}</div>
+          <div className="small muted tnum">Income {M.rp(cur.inc)}{delta != null && isFinite(delta) && !hide ? ` · ${Math.abs(Math.round(delta * 100))}% ${delta > 0 ? 'more' : 'less'} than ${against}` : ''}</div>
         </div>
-        <div className="bars" role="group" aria-label="Spending per month">
-          {months.map((x, i) => (
-            <button key={x.m} className={cx('bar', i === sel && 'on')} onClick={() => setSel(i)} aria-pressed={i === sel} aria-label={`${monthLabel(x.m)}: spent ${M.rp(x.out)}`}>
-              <span className="bar-col"><span className="bar-fill" style={{ height: Math.max(6, (x.out / max) * 100) + '%' }} /></span>
-              <span className="bar-lb">{monthShort(x.m).slice(0, 1)}</span>
-            </button>
-          ))}
-        </div>
+        <button type="button" className="linkbtn see" onClick={() => go('stats')}>Stats</button>
       </div>
+      <div className="mbars" role="group" aria-label="Spending per month">
+        {months.map((x, i) => (
+          <button key={x.m} type="button" className={cx('mbar', i === sel && 'on')} onClick={() => setSel(i)} aria-pressed={i === sel} aria-label={`${monthLabel(x.m)}: spent ${M.rp(x.out)}`}>
+            <span className="mbar-col"><span style={{ height: hide ? '40%' : Math.max(3, (x.out / max) * 100) + '%' }} /></span>
+            <span>{monthShort(x.m)}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function Categories({ range }: { range: M.Range }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState(0)
+  const [more, setMore] = useState(true)
+  const st = M.stats(range)
+  const over = new Set(M.budgets().filter((b) => b.catId && M.budgetState(b).active && M.budgetState(b).status === 'over').map((b) => M.topCatId(b.catId)))
+  const cats = M.catsOf('expense')
+  const measure = () => {
+    const el = ref.current; if (!el) return
+    const m = el.scrollWidth - el.clientWidth
+    setMore(m > 4); setAt(m > 4 ? el.scrollLeft / m : 0)
+  }
+  useEffect(() => { measure(); window.addEventListener('resize', measure); return () => window.removeEventListener('resize', measure) }, [cats.length])
+  return (
+    <section className="cats">
+      <div className="section-head"><h2 className="h2 grow">Categories</h2><button type="button" className="linkbtn see" onClick={() => go('settings', { open: 'cats' })}>Edit</button></div>
+      <div className="cattiles" ref={ref} onScroll={measure}>
+        {cats.map((c) => (
+          <button key={c.id} type="button" className="ctile" onClick={() => openTx({ type: 'expense', catId: c.id })} aria-label={`Log ${c.name}${over.has(c.id) ? ', over budget' : ''}`}>
+            <span className="ctile-ic"><CatArt id={c.id} size={36} />{over.has(c.id) && <span className="ctile-over">Over</span>}</span>
+            <span className="ctile-name">{c.name}</span>
+            <span className="ctile-amt tnum">{st.byCat[c.id] ? M.rp(st.byCat[c.id]) : 'Nothing yet'}</span>
+          </button>
+        ))}
+        <button type="button" className="ctile" onClick={() => openTx({ type: 'income' })} aria-label="Log income">
+          <span className="ctile-ic"><Glyph icon="briefcase" size={36} /></span><span className="ctile-name">Income</span><span className="ctile-amt tnum">{st.income ? M.rp(st.income) : 'Nothing yet'}</span>
+        </button>
+        <button type="button" className="ctile" onClick={() => openTx({ type: 'transfer' })} aria-label="Log a transfer">
+          <span className="ctile-ic"><Glyph icon="transfer" size={36} /></span><span className="ctile-name">Transfer</span><span className="ctile-amt">Between accounts</span>
+        </button>
+      </div>
+      {more && <span className="catdots only-phone" aria-hidden><span style={{ transform: `translateX(${at * 22}px)` }} /></span>}
     </section>
   )
 }
@@ -67,10 +93,16 @@ function SpendingBars({ ym }: { ym: string }) {
 export default function Home() {
   const [, tick] = useState(0)
   useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 30000); return () => clearInterval(i) }, [])
-  const t0 = today(), ym = t0.slice(0, 7), dayN = +t0.slice(8)
+  const [nudge, setNudge] = useState(() => pushSupported() && !pushOn() && !pref('nudgeOff', false))
+  // One tap turns it on here; Settings explains the cases where that can't work (an iPhone browser tab, for one).
+  const turnOn = async () => {
+    if (!pushSupported()) { go('settings', { open: 'remind' }); return }
+    try { await enablePush(); setNudge(false); toast(`Reminder is on, every evening at ${M.settings().remindTime.replace(':', '.')}`) } catch (e: any) { toast(e?.message || 'That didn\'t work', undefined, 'error') }
+  }
+  const t0 = today(), ym = t0.slice(0, 7)
   const st = M.settings()
-  const month = M.stats(M.periodRange('month'))
-  const todaySpent = M.spentIn({ start: t0, end: t0 })
+  const range = M.periodRange('month')
+  const month = M.stats(range)
   const total = M.budgets().find((b) => !b.catId && b.period === 'month')
   const tb = total ? M.budgetState(total) : null
   const alerts = M.budgets().filter((b) => b.catId).map((b) => ({ b, s: M.budgetState(b) })).filter((x) => x.s.active && x.s.status !== 'ok')
@@ -79,176 +111,166 @@ export default function Home() {
   const card = M.accounts().find((a) => a.type === 'credit')
   const ci = card ? M.cardInfo(card) : null
   const due = M.dueList(addDays(t0, 7))
-  const autos = M.recurs().filter((r) => r.auto && !r.paused).map((r) => ({ r, date: M.nextDue(r) })).filter((x) => x.date && x.date <= addDays(t0, 7)) as { r: M.Recur; date: string }[]
-  const recent = M.txSorted().slice(0, 6)
+  const autos = M.recurs().filter((r) => r.auto && !r.paused).map((r) => ({ r, date: M.nextDue(r) })).filter((x) => x.date && x.date <= addDays(t0, 7)).sort((a, b) => a.date!.localeCompare(b.date!)) as { r: M.Recur; date: string }[]
+  const recent = M.txSorted().slice(0, 5)
   const tag = st.activeTag ? M.tagIndex()[st.activeTag.toLowerCase()] : null
   const subs = M.recurs().filter((r) => r.sub && !r.paused)
   const hide = M.hidden()
+  const noAcc = !M.accounts().length
+  const needBal = needsBalances()
 
-  // Same stretch of last month (1st to today's date). Only shown from day 7, before that it is noise.
-  const pm = shiftYm(ym, -1)
-  const prevSame = M.spentIn({ start: pm + '-01', end: `${pm}-${String(Math.min(dayN, daysInMonth(pm + '-01'))).padStart(2, '0')}` })
-  const cmp = dayN >= 7 && prevSame > 0 ? (month.expense - prevSame) / prevSame : null
+  // The account on the card: the daily-spending one, else the first that isn't a card.
+  const main = al?.acc || M.accounts().find((a) => a.type !== 'credit' && a.type !== 'invest') || M.accounts()[0]
+  const mainBal = main ? M.balances()[main.id] || 0 : 0
+  const todayLine = noAcc ? 'Add an account to get started'
+    : needBal ? 'Set your balance to see a daily amount'
+    : al ? (al.leftToday >= 0 ? `${M.rp(al.leftToday)} left to spend today` : `${M.rp(-al.leftToday)} over today's ${M.rp(al.perDay)}`)
+    : `${M.accounts().length} account${M.accounts().length > 1 ? 's' : ''}, ${M.rp(tot.net)} in total`
 
-  const dayPct = al && al.perDay ? al.spentToday / al.perDay : 0
+  const budgetBig = tb ? (tb.left >= 0 ? `${M.rp(tb.left)} left` : `${M.rp(-tb.left)} over`) : `${M.rp(month.expense)} spent`
+  const budgetNote = tb ? (hide ? 'Budget' : `${Math.round(tb.pct * 100)}% of budget used`) : 'Set a budget'
+  const toBudget = () => (tb ? go('budget') : go('budget', { new: '1' }))
+  const barW = hide || !tb ? 0 : Math.min(100, tb.pct * 100)
 
   return (
-    <main className="main wide vz-home">
-      <header className="prof">
-        <span className="prof-av" aria-hidden>{(st.name || 'V').trim().slice(0, 1).toUpperCase()}</span>
-        <div className="prof-main"><div className="prof-sub">{greeting()}</div><div className="prof-name">{st.name || 'there'}</div></div>
-        <div className="prof-act only-phone"><PhoneActions /></div>
+    <main className="main bk-home">
+      <header className="bk-head">
+        <TopBar />
+        <p className="hello">Hello, <b>{st.name || 'there'}</b></p>
+        <div className="heads">
+          <section className="bcard" aria-label={main ? `${main.name} balance` : 'Balance'}>
+            <div className="bcard-top">
+              <button type="button" className="bcard-acc" onClick={() => go('accounts')}>{main?.name || 'Accounts'} <ChevronRight size={16} strokeWidth={2.6} /></button>
+              <span className="tnum">{todayLine}</span>
+            </div>
+            <div className="bcard-body">
+              <span className="muted">Balance</span>
+              <div className="bcard-bal">
+                <span className="tnum">{M.rp(mainBal)}</span>
+                <button type="button" className="iconbtn" aria-label={hide ? 'Show amounts' : 'Hide amounts'} aria-pressed={hide} onClick={toggleHidden}>{hide ? <EyeOff size={25} /> : <Eye size={25} />}</button>
+              </div>
+              {noAcc ? <button type="button" className="bcard-link" onClick={() => go('accounts', { new: '1' })}><Plus size={21} />Add an account</button>
+                : needBal ? <button type="button" className="bcard-link" onClick={openBalances}><Wallet size={21} />Set your balances</button>
+                : <button type="button" className="bcard-link" onClick={() => go('history')}><ReceiptText size={21} />See transactions</button>}
+            </div>
+          </section>
+          <section className="bpanel only-web" aria-label={`${monthLabel(ym)} budget`}>
+            <div className="bpanel-top">
+              <div><span>{tb ? `${monthLabel(ym)} budget` : `Spent in ${monthLabel(ym)}`}</span><strong className="tnum">{tb ? budgetBig : M.rp(month.expense)}</strong></div>
+              <button type="button" onClick={toBudget}>{tb ? 'See budgets' : 'Set a budget'}</button>
+            </div>
+            <div className="bpanel-bar"><span className={cx(tb && tb.left < 0 && !hide && 'over')} style={{ width: barW + '%' }} /></div>
+            <span className="bpanel-note tnum">{tb ? `${M.rp(tb.spent)} of ${M.rp(total!.amount)} used${tb.left > 0 ? `, ${M.rp(tb.perDay)} a day for ${tb.daysLeft} day${tb.daysLeft > 1 ? 's' : ''}` : ''}` : 'A monthly limit shows what is safe to spend each day.'}</span>
+            <div className="bpanel-acts">
+              <button type="button" onClick={() => openTx({ type: 'income' })}>Income</button>
+              <button type="button" onClick={() => openTx({ type: 'transfer' })}>Transfer</button>
+              <button type="button" onClick={() => go('budget', { tab: 'recurring' })}>Recurring</button>
+            </div>
+          </section>
+        </div>
       </header>
 
-      <div className="today-grid">
-        <div className="stack">
-          <button className={cx('hero', tb && tb.status === 'over' && 'hero-over')} onClick={() => go('budget')}>
-            <span className="hero-top">
-              <span className="hero-chip"><Target size={14} />{monthLabel(ym)} spending</span>
-              <span className="hero-go" aria-hidden><ArrowRight size={16} /></span>
-            </span>
-            <span className="hero-amt tnum"><Money n={month.expense} /></span>
-            <span className="hero-sub">
-              spent this month
-              {cmp != null && isFinite(cmp) && !hide && <span className={cx('hero-pill', cmp > 0 && 'up')}><ChevronDown size={13} />{Math.abs(Math.round(cmp * 100))}% {cmp > 0 ? 'more' : 'less'} than this point last month</span>}
-            </span>
-            {tb ? (
-              <span className="hero-limit">
-                <span className="hl-row"><span>Budget used</span><span className="tnum">{M.rpc(tb.spent)} of {M.rpc(total!.amount)}</span></span>
-                <StripeBar pct={tb.pct} />
-                <span className="hero-foot tnum"><b>{tb.left >= 0 ? `${M.rp(tb.left)} left` : `${M.rp(-tb.left)} over`}</b>{tb.left > 0 ? ` · ${M.rp(tb.perDay)} a day for ${tb.daysLeft} days` : ` · spent ${M.rp(tb.spent)} of ${M.rp(total!.amount)}`}</span>
-              </span>
-            ) : (
-              <span className="hero-foot tnum">Income {M.rp(month.income)} · {month.net >= 0 ? 'saved' : 'short'} {M.rp(Math.abs(month.net))} · <b>Set a monthly budget →</b></span>
+      <div className="bk-sheet">
+        <button type="button" className="bstrip only-phone" onClick={toBudget}>
+          <span className="bstrip-row tnum"><b>{budgetBig}</b><span>{budgetNote}</span></span>
+          {tb && <span className="bstrip-bar"><span className={cx(tb.left < 0 && !hide && 'over')} style={{ width: barW + '%' }} /></span>}
+        </button>
+
+        <Categories range={range} />
+
+        {(alerts.length > 0 || tag || nudge) && (
+          <div className="stack notes">
+            {alerts.length === 1 && alerts.map(({ b, s }) => (
+              <button key={b.id} type="button" className="banner tap tint-peach" onClick={() => go('budget')}>
+                <AlertCircle size={19} /><span className="grow tnum"><b>{M.budgetName(b)}</b> {s.status === 'over' ? `is ${M.rp(-s.left)} over its ${M.PERIOD_LABEL[b.period].toLowerCase()} budget` : `has ${M.rp(s.left)} left for ${s.daysLeft} day${s.daysLeft > 1 ? 's' : ''}`}</span><ArrowRight size={17} />
+              </button>
+            ))}
+            {alerts.length > 1 && (
+              <button type="button" className="banner tap tint-peach" onClick={() => go('budget')}>
+                <AlertCircle size={19} /><span className="grow"><b>{alerts.length} budgets running low:</b> {alerts.map((x) => M.budgetName(x.b)).join(', ')}</span><ArrowRight size={17} />
+              </button>
             )}
-          </button>
-
-          <section className="qa-wrap" aria-label="Quick actions">
-            <div className="qa" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
-              <button className="qa-b" onClick={() => openTx({ type: 'expense' })}><span className="qa-ic"><Minus size={19} /></span>Expense</button>
-              <button className="qa-b" onClick={() => openTx({ type: 'income' })}><span className="qa-ic"><Plus size={19} /></span>Income</button>
-              <button className="qa-b" onClick={() => openTx({ type: 'transfer' })}><span className="qa-ic"><ArrowLeftRight size={19} /></span>Transfer</button>
-              <button className="qa-b" onClick={() => go('budget', { tab: 'recurring' })}><span className="qa-ic"><Repeat size={19} /></span>Recurring</button>
-            </div>
-          </section>
-
-          <button className="today-card" onClick={() => openTx({ type: 'expense', accountId: al?.acc.id })} aria-label="Log an expense for today">
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div className="tc-label">Today · {fmtDay(t0)} · {nowTime().replace(':', '.')} WIB</div>
-              <div className="tc-amt tnum"><Money n={todaySpent} /></div>
-              <div className="tc-sub tnum">{al ? (al.leftToday >= 0 ? `${M.rp(al.leftToday)} left of ${M.rp(al.perDay)} in ${al.acc.name}` : `${M.rp(-al.leftToday)} over your daily ${M.rp(al.perDay)}`) : 'spent today'}</div>
-              {al && al.perDay > 0 && <div className={cx('tc-bar', dayPct > 1 && 'over')} aria-hidden><span style={{ width: hide ? 0 : Math.min(100, dayPct * 100) + '%' }} /></div>}
-            </div>
-            <span className="tc-go" aria-hidden><Plus size={20} /></span>
-          </button>
-
-          {needsBalances() && (
-            <button className="banner tap tint-butter" onClick={openBalances}>
-              <Wallet size={18} /><span className="grow"><b>Set your starting balances</b> so net worth and the daily allowance show real numbers.</span><ArrowRight size={16} />
-            </button>
-          )}
-
-          {alerts.length > 0 && (
-            <div className="stack" style={{ gap: 8 }}>
-              {alerts.slice(0, 3).map(({ b, s }) => (
-                <button key={b.id} className={cx('banner tap', s.status === 'over' ? 'tint-rose' : 'tint-peach')} onClick={() => go('budget')}>
-                  <AlertCircle size={18} />
-                  <span className="grow">{M.budgetName(b)} {s.status === 'over' ? <>is <b className="tnum">{M.rp(-s.left)}</b> over</> : <>at {Math.round(s.pct * 100)}% with {s.daysLeft} days to go</>}</span>
-                  <span className="xs ink2">{M.PERIOD_LABEL[b.period]}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          {tag && (
-            <button className="banner tap tint-lavender" onClick={() => go('stats', { tag: tag.name })}>
-              <TagIc size={18} /><span className="grow">New entries get <b>#{tag.name}</b> · {M.rp(tag.out)} so far</span><ArrowRight size={16} />
-            </button>
-          )}
-
-          {(due.length > 0 || autos.length > 0) && (
-            <section className="stack" style={{ gap: 8 }}>
-              <div className="section-head"><h2 className="h2 grow">Coming up</h2><button className="linkbtn see" onClick={() => go('budget', { tab: 'recurring' })}>All recurring <ArrowRight size={14} /></button></div>
-              <div className="cu-row">
-                {due.map(({ r, date }) => {
-                  const late = date < t0
-                  return (
-                    <div key={r.id} className="cu">
-                      <div className="cu-top">
-                        <CatIc id={r.type === 'transfer' ? 'fee' : r.catId} />
-                        <Menu items={[{ label: 'Skip this time', icon: <SkipForward size={17} />, onSelect: () => { M.skipRecur(r, date); toast(`Skipped ${r.name} for ${fmtDay(date)}`) } }]} />
-                      </div>
-                      <button className="cu-main" aria-label={`Log ${r.name}`} onClick={() => openTx({ due: { r, date } })}>
-                        <span className="cu-name">{r.name}</span>
-                        <span className={cx('cu-date', late && 'late-t')}>{late ? `${diffDays(t0, date)} day${diffDays(t0, date) > 1 ? 's' : ''} late` : relDay(date)}</span>
-                        <span className="cu-sub">{M.accName(r.accountId)}</span>
-                        <span className="cu-amt tnum">{M.rp(r.amount)}</span>
-                        <span className="cu-log">Tap to log</span>
-                      </button>
-                    </div>
-                  )
-                })}
-                {autos.map(({ r, date }) => (
-                  <div key={r.id + date} className="cu">
-                    <div className="cu-top"><CatIc id={r.type === 'transfer' ? 'fee' : r.catId} /><span className="cu-auto" title="Logs itself"><Repeat size={14} /></span></div>
-                    <div className="cu-main">
-                      <span className="cu-name">{r.name}</span>
-                      <span className="cu-date">{relDay(date)}</span>
-                      <span className="cu-sub">logs itself</span>
-                      <span className={cx('cu-amt tnum', r.type === 'income' && 'pos')}>{r.type === 'income' ? '+' : ''}{M.rp(r.amount)}</span>
-                    </div>
-                  </div>
-                ))}
+            {tag && (
+              <button type="button" className="banner tap tint-lavender" onClick={() => go('stats', { tag: tag.name })}>
+                <TagIc size={19} /><span className="grow tnum">New entries get <b>#{tag.name}</b>, {M.rp(tag.out)} so far</span><ArrowRight size={17} />
+              </button>
+            )}
+            {nudge && store.mode === 'web' && (
+              <div className="banner tint-cyan nudge">
+                <Bell size={19} /><span className="grow">Want a reminder each evening to log your day?</span>
+                <button type="button" className="linkbtn" onClick={turnOn}>Turn on</button>
+                <button type="button" className="linkbtn quiet" style={{ minWidth: 44 }} onClick={() => { setPref('nudgeOff', true); setNudge(false) }}>No</button>
               </div>
-            </section>
-          )}
-
-          <div className="minis">
-            <button className="mini mini-wide" onClick={() => go('accounts')}>
-              <span className="mini-ic"><Wallet size={18} /></span>
-              <span className="mw-main">
-                <span className="mini-label">Net worth · {M.accounts().length} accounts</span>
-                <span className="mini-val tnum"><Money n={tot.net} /></span>
-                <span className="mw-split tnum"><span>Cash <b>{M.rpc(tot.cash)}</b></span>{tot.invest !== 0 && <span>Invest <b>{M.rpc(tot.invest)}</b></span>}{tot.cardDebt > 0 && <span>Card <b>−{M.rpc(tot.cardDebt)}</b></span>}</span>
-              </span>
-              <ArrowRight size={16} className="muted" />
-            </button>
-            {ci && card && (
-              <button className={cx('mini', ci.billLeft > 0 && ci.daysToDue <= 3 && 'mini-warn')} onClick={() => go('accounts')}>
-                <span className="mini-ic"><CreditCard size={17} /></span>
-                <span className="mini-label">{card.name}</span>
-                <span className="mini-val tnum"><Money n={ci.billLeft || ci.owed} /></span>
-                <span className="mini-foot">{ci.billLeft > 0 ? `Due ${relDay(ci.due).toLowerCase()}` : ci.owed ? 'This cycle so far' : 'Nothing owed'}</span>
-              </button>
-            )}
-            <button className="mini" onClick={() => go('budget', { tab: 'recurring' })}>
-              <span className="mini-ic"><Repeat size={17} /></span>
-              <span className="mini-label">Subscriptions</span>
-              <span className="mini-val tnum"><Money n={subs.reduce((s, r) => s + M.monthlyCost(r), 0)} /><small> /mo</small></span>
-              <span className="mini-foot">{subs.length} active</span>
-            </button>
-            {!al && (
-              <button className="mini" onClick={() => go('stats')}>
-                <span className="mini-ic"><TrendingUp size={17} /></span>
-                <span className="mini-label">Income this month</span>
-                <span className="mini-val tnum"><Money n={month.income} /></span>
-                <span className="mini-foot">See stats</span>
-              </button>
             )}
           </div>
-        </div>
+        )}
 
-        <div className="stack">
-          <SpendingBars ym={ym} />
-          <section className="stack" style={{ gap: 8 }}>
-            <div className="section-head"><h2 className="h2 grow">Recent</h2>{recent.length > 0 && <button className="linkbtn see" onClick={() => go('history')}>See all <ArrowRight size={14} /></button>}</div>
-            {recent.length ? <div className="list">{recent.map((x) => <TxRow key={x.id} x={x} showDate />)}</div> : (
-              <div className="today-empty stack" style={{ gap: 12 }}>
-                <p className="muted">Nothing logged yet. Start with today's first expense, it takes a few seconds.</p>
-                <Button variant="primary" icon={<Plus size={16} />} style={{ alignSelf: 'flex-start' }} onClick={() => openTx({ type: 'expense' })}>Log an expense</Button>
-              </div>
+        <div className="homegrid">
+          <div className="stack">
+            {(due.length > 0 || autos.length > 0) && (
+              <section className="stack tight">
+                <div className="section-head"><h2 className="h2 grow">Coming up</h2><button type="button" className="linkbtn see" onClick={() => go('budget', { tab: 'recurring' })}>All recurring</button></div>
+                <div className="list">
+                  {due.map(({ r, date }) => {
+                    const late = date < t0
+                    return (
+                      <div key={r.id} className="li duerow">
+                        <button type="button" className="due-main" aria-label={`Log ${r.name}`} onClick={() => openTx({ due: { r, date } })}>
+                          <CatIc id={r.type === 'transfer' ? 'fee' : r.catId} />
+                          <span className="li-main"><span className="li-title">{r.name}</span><span className={cx('li-sub', late && 'late-t')}>{late ? `${diffDays(t0, date)} day${diffDays(t0, date) > 1 ? 's' : ''} late` : relDay(date)}, tap to log</span></span>
+                          <span className={cx('tx-amt tnum', r.type === 'income' && 'pos')}>{M.rp(r.amount)}</span>
+                        </button>
+                        <Menu label={`More for ${r.name}`} items={[{ label: 'Skip this time', icon: <SkipForward size={17} />, onSelect: () => { M.skipRecur(r, date); toast(`Skipped ${r.name} for ${fmtDay(date)}`) } }]} />
+                      </div>
+                    )
+                  })}
+                  {autos.map(({ r, date }) => (
+                    <button key={r.id + date} type="button" className="li" onClick={() => go('budget', { tab: 'recurring' })}>
+                      <CatIc id={r.type === 'transfer' ? 'fee' : r.catId} />
+                      <span className="li-main"><span className="li-title">{r.name}</span><span className="li-sub">{relDay(date)}, logs itself</span></span>
+                      <span className={cx('tx-amt tnum', r.type === 'income' && 'pos')}>{r.type === 'income' ? '+' : ''}{M.rp(r.amount)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
             )}
-          </section>
+            <section className="stack tight">
+              <div className="section-head"><h2 className="h2 grow">Latest</h2>{recent.length > 0 && <button type="button" className="linkbtn see" onClick={() => go('history')}>See all</button>}</div>
+              {recent.length ? <div className="list">{recent.map((x) => <TxRow key={x.id} x={x} showDate />)}</div> : (
+                <div className="today-empty"><p>Nothing logged yet. Tap a category above to add your first one.</p>{!noAcc && <Button variant="primary" onClick={() => openTx({ type: 'expense' })}>Log an expense</Button>}</div>
+              )}
+            </section>
+          </div>
+          <div className="stack">
+            <section className="stack tight">
+              <div className="section-head"><h2 className="h2 grow">Your money</h2></div>
+              <div className="list">
+                <button type="button" className="li" onClick={() => go('accounts')}>
+                  <span className="ic ic-blue"><Wallet size={20} /></span>
+                  <span className="li-main"><span className="li-title">Net worth</span><span className="li-sub tnum">Cash {M.rpc(tot.cash)}{tot.invest !== 0 ? `, invested ${M.rpc(tot.invest)}` : ''}{tot.cardDebt > 0 ? `, card −${M.rpc(tot.cardDebt)}` : ''}</span></span>
+                  <span className={cx('tx-amt tnum', tot.net < 0 && 'neg')}>{M.rp(tot.net)}</span>
+                </button>
+                {ci && card && (
+                  <button type="button" className="li" onClick={() => go('accounts', { acc: card.id })}>
+                    <span className="ic ic-blue"><CreditCard size={20} /></span>
+                    <span className="li-main"><span className="li-title">{card.name}</span><span className={cx('li-sub', ci.billLeft > 0 && ci.daysToDue <= 3 && 'late-t')}>{ci.billLeft > 0 ? `Bill due ${relIn(ci.due)}` : ci.owed ? 'This cycle so far' : 'Nothing owed'}</span></span>
+                    <span className="tx-amt tnum">{M.rp(ci.billLeft || ci.owed)}</span>
+                  </button>
+                )}
+                <button type="button" className="li" onClick={() => go('budget', { tab: 'recurring' })}>
+                  <span className="ic ic-blue"><Repeat size={20} /></span>
+                  <span className="li-main"><span className="li-title">Subscriptions</span><span className="li-sub">{subs.length} active</span></span>
+                  <span className="tx-amt tnum">{M.rp(subs.reduce((s, r) => s + M.monthlyCost(r), 0))}<span className="xs muted">a month</span></span>
+                </button>
+                <button type="button" className="li" onClick={() => go('stats')}>
+                  <span className="ic ic-blue"><TrendingUp size={20} /></span>
+                  <span className="li-main"><span className="li-title">Income this month</span><span className="li-sub tnum">{month.net >= 0 ? 'Saved' : 'Short'} {M.rp(Math.abs(month.net))}</span></span>
+                  <span className="tx-amt tnum pos">{M.rp(month.income)}</span>
+                </button>
+              </div>
+            </section>
+            <SpendingBars ym={ym} />
+          </div>
         </div>
       </div>
     </main>

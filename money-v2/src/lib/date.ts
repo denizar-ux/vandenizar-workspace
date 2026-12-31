@@ -47,6 +47,8 @@ export function relDay(d: string) {
   if (n > 1 && n < 7) return 'In ' + n + ' days'
   return fmtDay(d)
 }
+/** relDay for the middle of a sentence: "tomorrow", but "Tue 2 Feb" keeps its capitals. */
+export const relIn = (d: string) => { const s = relDay(d); return s === fmtDay(d) ? s : s.toLowerCase() }
 export function greeting() {
   const h = hourNow()
   return h < 4 ? 'Late night' : h < 11 ? 'Good morning' : h < 15 ? 'Good afternoon' : h < 19 ? 'Good evening' : 'Good night'

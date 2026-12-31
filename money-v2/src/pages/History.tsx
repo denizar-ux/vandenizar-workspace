@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, X, Plus, Repeat } from 'lucide-react'
 import * as M from '../lib/money'
 import { today, shiftYm, monthLabel, daysInMonth, dow, fmtDay, WEEKDAYS, monthEnd, diffDays } from '../lib/date'
@@ -12,7 +12,8 @@ import { CatIc } from '../ui/icons'
 
 export default function History() {
   const r = useRoute()
-  const [view, setView] = useState<'list' | 'cal'>(pref('histView', 'list'))
+  const [view, setView] = useState<'list' | 'cal'>(r.q.find ? 'list' : pref('histView', 'list'))
+  useEffect(() => { if (r.q.find) setView('list') }, [r.q.find])
   const [ym, setYm] = useState(r.q.m || today().slice(0, 7))
   const cur = today().slice(0, 7)
   const sv = (v: 'list' | 'cal') => { setView(v); setPref('histView', v) }
@@ -33,6 +34,8 @@ export default function History() {
 function ListView({ ym }: { ym: string }) {
   const r = useRoute()
   const [q, setQs] = useState('')
+  const box = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (r.q.find) { box.current?.focus(); setQ({ find: '' }) } }, [r.q.find])
   const [type, setType] = useState<'all' | 'expense' | 'income' | 'transfer'>('all')
   const fCat = r.q.cat || '', fTag = r.q.tag || '', fAcc = r.q.acc || ''
   const range = { start: ym + '-01', end: monthEnd(ym) }
@@ -55,7 +58,7 @@ function ListView({ ym }: { ym: string }) {
   const out = list.reduce((s, x) => s + M.spendOf(x), 0), inc = list.reduce((s, x) => s + (x.type === 'income' ? x.amount : 0), 0)
   return (
     <>
-      <div className="search"><Search size={18} /><input id="hist-search" className="input" placeholder="Search transactions" value={q} onChange={(e) => setQs(e.target.value)} aria-label="Search all transactions" /></div>
+      <div className="search"><Search size={18} /><input ref={box} id="hist-search" className="input" placeholder="Search transactions" value={q} onChange={(e) => setQs(e.target.value)} aria-label="Search all transactions" /></div>
       <Chips label="Type" value={type} onChange={setType} scroll options={[{ value: 'all', label: 'All' }, { value: 'expense', label: 'Spending' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfers' }]} />
       {(fCat || fTag || fAcc) && (
         <div className="chips">

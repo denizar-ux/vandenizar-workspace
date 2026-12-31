@@ -3,13 +3,14 @@ import { createRoot } from 'react-dom/client'
 import './styles.css'
 import './money.css'
 import './theme.css'
-import './glass.css'
+import './bank.css'
 import { initStore, useStore, store } from './lib/store'
 import { applyTheme } from './lib/theme'
-import { useRoute, startAction } from './lib/router'
+import { useRoute, startAction, go, onHash } from './lib/router'
+import { registerSW, pushStatus } from './lib/push'
 import * as M from './lib/money'
 import { Hosts, Skeleton } from './ui/kit'
-import { Dock, Sidebar } from './ui/Shell'
+import { Dock, PageHead } from './ui/Shell'
 import { TxHost, openTx } from './ui/TxSheet'
 import { BalancesHost } from './ui/Balances'
 import Home from './pages/Home'
@@ -28,11 +29,10 @@ function App() {
   const r = useRoute()
   if (store.auth === 'out') return <div className="app app-login"><Login /><Hosts /></div>
   const empty = !store.ready && !M.allAccounts().length
-  const page = empty ? <main className="main"><Skeleton /></main>
+  const page = empty ? <main className="main"><PageHead title="Loading" /><div className="stack"><Skeleton /></div></main>
     : r.view === 'history' ? <History /> : r.view === 'budget' ? <Budget /> : r.view === 'stats' ? <Stats /> : r.view === 'accounts' ? <Accounts /> : r.view === 'settings' ? <Settings /> : <Home />
   return (
     <div className="app">
-      <Sidebar />
       {page}
       <Dock />
       <TxHost />
@@ -55,3 +55,7 @@ initStore(() => {
 })
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick() })
 setInterval(tick, 10 * 60 * 1000)
+onHash((t) => openTx({ type: t }))
+registerSW().then(() => pushStatus())
+// Tapping the evening reminder while the app is open brings Home (the categories) back.
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => { if (e.data?.type === 'vz-go') go('home') })
