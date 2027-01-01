@@ -1,6 +1,6 @@
 // luberra service worker: opens offline and receives the evening reminder.
 // The app is one HTML file and is always asked from the network first, so new versions arrive on the next open.
-const VERSION = 'vz-money-v3'
+const VERSION = 'vz-money-v4'
 const SHELL = ['./', './manifest.webmanifest', './icon-192.png', './apple-touch-icon.png']
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
