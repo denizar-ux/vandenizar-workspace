@@ -1,10 +1,11 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   Utensils, Fuel, Coffee, ShoppingBag, Car, House, Heart, Tv, Camera, HeartPulse, Package, Receipt, Briefcase, Video, Link2, Inbox, Tag,
   Gift, Plane, GraduationCap, Gamepad2, Dumbbell, Shirt, Baby, PawPrint, Smartphone, Wifi, Zap, Droplet, Music, Book, Wrench, PiggyBank,
   Wallet, TrendingUp, Landmark, Scissors, CreditCard, Banknote,
 } from 'lucide-react'
 import { tone, catIcon, catTone, type Account } from '../lib/money'
+import { logoSrc } from '../lib/logos'
 import { cx } from './kit'
 import { Glyph, hasArt } from './glyphs'
 
@@ -26,7 +27,10 @@ export function CatIc({ id, size = 26, big }: { id?: string; size?: number; big?
   const icon = catIcon(id)
   return <span className={cx('ic', big && 'ic-lg', hasArt(icon) ? 'ic-blue' : 'bg-' + catTone(id))} aria-hidden><IconArt icon={icon} size={size < 20 ? 22 : size} /></span>
 }
-export function AccIc({ a, size = 18 }: { a?: Account; size?: number }) {
+export function AccIc({ a, size = 18 }: { a?: Partial<Account>; size?: number }) {
+  const src = logoSrc(a)
+  const [bad, setBad] = useState('') // a logo that doesn't load falls back to the letter
+  if (src && bad !== src) return <span className="ic ic-acc ic-logo" aria-hidden><img src={src} alt="" draggable={false} onError={() => setBad(src)} /></span>
   const I = !a ? Wallet : a.type === 'credit' ? CreditCard : a.type === 'cash' ? Banknote : a.type === 'invest' ? TrendingUp : a.type === 'ewallet' ? Smartphone : null
-  return <span className={cx('ic', 'bg-' + tone(a?.tone))} aria-hidden>{I ? <I size={size} /> : <b>{(a?.name || '?').slice(0, 1).toUpperCase()}</b>}</span>
+  return <span className={cx('ic ic-acc', 'bg-' + tone(a?.tone))} aria-hidden>{I ? <I size={size} /> : <b>{(a?.name || '?').slice(0, 1).toUpperCase()}</b>}</span>
 }

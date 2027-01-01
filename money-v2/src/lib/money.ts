@@ -8,7 +8,7 @@ import { today, addDays, diffDays, daysInMonth, startOfWeek, addMonths, shiftYm,
 export type TxType = 'expense' | 'income' | 'transfer' | 'adjust' | 'debt'
 export interface Tx { id: string; type: TxType; amount: number; fee?: number; catId?: string; accountId?: string; toAccountId?: string; date: string; time?: string; note?: string; tags?: string[]; debtId?: string; action?: 'lend' | 'borrow' | 'repay' | 'collect'; recurId?: string; createdAt?: number }
 export type AccType = 'bank' | 'ewallet' | 'cash' | 'credit' | 'invest'
-export interface Account { id: string; name: string; bank?: string; type: AccType; tone?: string; order?: number; initial?: number; archived?: boolean; cycleDay?: number | null; dueDay?: number | null; creditLimit?: number }
+export interface Account { id: string; name: string; bank?: string; type: AccType; tone?: string; order?: number; initial?: number; archived?: boolean; cycleDay?: number | null; dueDay?: number | null; creditLimit?: number; /** see lib/logos */ logo?: string }
 export interface Cat { id: string; kind: 'expense' | 'income'; icon: string; name: string; tone: string; order: number; parentId: string; system?: boolean; hidden?: boolean }
 export type Period = 'week' | 'month' | 'custom'
 export interface Budget { id: string; catId: string; amount: number; period: Period; start?: string; end?: string; name?: string }

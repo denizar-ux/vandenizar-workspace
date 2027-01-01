@@ -1,5 +1,13 @@
 // Indonesian interface text. The key is the English text in the code; {0}, {1} are filled in by tr().
 export const ID: Record<string, string> = {
+  'Logo': 'Logo',
+  'Change logo': 'Ganti logo',
+  'Your picture': 'Gambar sendiri',
+  'No logo': 'Tanpa logo',
+  'Upload': 'Upload',
+  'Reading…': 'Membaca…',
+  'This picture could not be read. Try a PNG or JPG.': 'Gambar ini tidak bisa dibaca. Coba PNG atau JPG.',
+  'Logos belong to their owners. Files:': 'Logo milik pemiliknya masing-masing. Sumber file:',
   'Starting balance': 'Saldo awal',
   'Updated {0} account{1}': '{0} akun diperbarui',
   'Nothing changed': 'Tidak ada yang berubah',

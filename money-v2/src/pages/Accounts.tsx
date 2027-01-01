@@ -10,6 +10,8 @@ import { DateField } from '../ui/DateInput'
 import { AmountInput, AccountPick, openTx } from '../ui/TxSheet'
 import { AccRow, TxRow } from '../ui/parts'
 import { AccIc } from '../ui/icons'
+import { LogoPick } from '../ui/LogoPick'
+import { logoSrc } from '../lib/logos'
 import { openBalances } from '../ui/Balances'
 import { SwitchRow } from './Budget'
 import { tr } from '../lib/i18n'
@@ -127,13 +129,14 @@ function AccountEdit({ a, onClose }: { a: Partial<M.Account>; onClose: () => voi
   const [name, setName] = useState(a.name || '')
   const [type, setType] = useState<M.AccType>(a.type || 'bank')
   const [tn, setTn] = useState(M.tone(a.tone))
+  const [logo, setLogo] = useState(a.logo || '')
   const [init, setInit] = useState(a.id ? '' : '')
   const [cycle, setCycle] = useState(a.cycleDay || 15)
   const [due, setDue] = useState(a.dueDay || 2)
   const [limit, setLimit] = useState(a.creditLimit ? String(a.creditLimit) : '')
   const save = () => {
     if (!name.trim()) return toast(tr('Give it a name'), undefined, 'error')
-    const rec = M.saveAccount({ ...a, name: name.trim(), type, tone: tn, cycleDay: type === 'credit' ? cycle : null, dueDay: type === 'credit' ? due : null, creditLimit: type === 'credit' ? M.parseAmount(limit) : undefined })
+    const rec = M.saveAccount({ ...a, name: name.trim(), type, tone: tn, logo: logo || undefined, cycleDay: type === 'credit' ? cycle : null, dueDay: type === 'credit' ? due : null, creditLimit: type === 'credit' ? M.parseAmount(limit) : undefined })
     if (!a.id && init) { const n = M.parseAmount(init); if (n) M.saveTx({ type: 'adjust', amount: type === 'credit' ? -n : n, accountId: rec.id, date: today(), note: 'Starting balance' }) }
     toast(a.id ? tr('Saved') : tr('Account added')); onClose()
   }
@@ -147,9 +150,10 @@ function AccountEdit({ a, onClose }: { a: Partial<M.Account>; onClose: () => voi
     <Sheet open onClose={onClose} title={a.id ? tr('Edit account') : tr('New account')} footer={<div className="row gap8">{a.id && <Button variant="ghost" icon={<Trash2 size={18} />} aria-label={tr('Delete account')} onClick={del} />}<Button variant="primary" size="lg" block onClick={save}>{tr('Save')}</Button></div>}>
       <Field label={tr('Type')}><Chips label={tr('Type')} value={type} onChange={setType} options={M.ACC_TYPES.map((x) => ({ value: x.id, label: M.accType(x.id) }))} /></Field>
       <Field label={tr('Name')} htmlFor="a-name"><input id="a-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'invest' ? 'Bibit RDPU' : 'Daily Life'} data-autofocus={!a.id || undefined} /></Field>
-      <Field label={tr('Color')}>
+      <LogoPick a={{ name, type, tone: tn }} value={logo} onChange={setLogo} />
+      {!logoSrc({ name, logo }) && <Field label={tr('Color')}>
         <div className="row gap8 wrap">{M.TONES.map((t) => <button key={t} type="button" className={cx('swatch', 'bg-' + t, tn === t && 'on')} aria-label={t} aria-pressed={tn === t} onClick={() => setTn(t)} />)}</div>
-      </Field>
+      </Field>}
       {!a.id && <Field label={type === 'credit' ? tr('Owed right now') : type === 'invest' ? tr('Current value') : tr('Balance right now')}><AmountInput value={init} onChange={setInit} id="a-init" /></Field>}
       {type === 'credit' && <>
         <div className="grid2">
