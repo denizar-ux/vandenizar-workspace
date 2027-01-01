@@ -55,7 +55,7 @@ async function backup(userId: string, date: string) {
   try {
     if (!cfg) return await log({ ok: false, error: 'Google is not connected yet.' });
     const { data, n } = await readAll(userId);
-    const base = `Luberra ${date}`;
+    const base = `Weove ${date}`;
     const files = [
       { name: base + '.csv', type: 'text/csv', data: b64('\ufeff' + toCsv(data)) },
       { name: base + '.json', type: 'application/json', data: b64(JSON.stringify({ app: 'vandenizar-money', version: 1, at: new Date().toISOString(), data })) },
@@ -64,8 +64,8 @@ async function backup(userId: string, date: string) {
     const spent = day.reduce((s, x) => s + (x.type === 'expense' ? x.amount : x.type === 'transfer' ? x.fee || 0 : 0), 0);
     const id = data.meta.find((m) => m.id === 'money')?.lang === 'id';
     const text = id
-      ? `Backup Luberra untuk ${date}.\n\nHari itu: ${day.length} catatan, keluar ${rp(spent)}.\nIsi backup: ${data.mAccounts.length} akun, ${data.mTx.length} transaksi.\n\nFile CSV untuk dibaca. File JSON untuk memulihkan: buka Pengaturan, Impor dan ekspor, Impor atau pulihkan.`
-      : `Luberra backup for ${date}.\n\nThat day: ${day.length} entries, ${rp(spent)} spent.\nIn this backup: ${data.mAccounts.length} accounts, ${data.mTx.length} transactions.\n\nThe CSV is for reading. The JSON is for restoring: open Settings, Import and export, Import or restore.`;
+      ? `Backup Weove untuk ${date}.\n\nHari itu: ${day.length} catatan, keluar ${rp(spent)}.\nIsi backup: ${data.mAccounts.length} akun, ${data.mTx.length} transaksi.\n\nFile CSV untuk dibaca. File JSON untuk memulihkan: buka Pengaturan, Impor dan ekspor, Impor atau pulihkan.`
+      : `Weove backup for ${date}.\n\nThat day: ${day.length} entries, ${rp(spent)} spent.\nIn this backup: ${data.mAccounts.length} accounts, ${data.mTx.length} transactions.\n\nThe CSV is for reading. The JSON is for restoring: open Settings, Import and export, Import or restore.`;
     let r = await script(cfg, { action: 'backup', subject: base, text, files });
     if (r.ok) return await log({ ok: true, via: 'email', sent_to: r.email || cfg.email, records: n });
     if (r.error !== 'Unknown action') return await log({ ok: false, error: String(r.error || 'Google refused it').slice(0, 300) });

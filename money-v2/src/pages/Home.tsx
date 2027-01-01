@@ -10,7 +10,8 @@ import { TopBar, toggleHidden } from '../ui/Shell'
 import { Button, toast, cx, Menu, useCount } from '../ui/kit'
 import { openTx } from '../ui/TxSheet'
 import { TxRow } from '../ui/parts'
-import { CatIc, CatArt } from '../ui/icons'
+import { CatIc, CatArt, AccIc } from '../ui/icons'
+import { logoSrc } from '../lib/logos'
 import { Glyph } from '../ui/glyphs'
 import { Hap } from '../lib/haptics'
 import { useLastBackup } from '../lib/backup'
@@ -109,7 +110,6 @@ export default function Home() {
   const total = M.budgets().find((b) => !b.catId && b.period === 'month')
   const tb = total ? M.budgetState(total) : null
   const alerts = M.budgets().filter((b) => b.catId).map((b) => ({ b, s: M.budgetState(b) })).filter((x) => x.s.active && x.s.status !== 'ok')
-  const al = M.allowance()
   const tot = M.totals()
   const card = M.accounts().find((a) => a.type === 'credit')
   const ci = card ? M.cardInfo(card) : null
@@ -128,11 +128,7 @@ export default function Home() {
 
   // The card shows everything together, the same number as Net worth on the Accounts page.
   const shownBal = useCount(tot.net), shownLeft = useCount(tb ? Math.abs(tb.left) : month.expense)
-  const todayLine = noAcc ? tr('Add an account to get started')
-    : needBal ? tr('Set your balance to see a daily amount')
-    : al ? (al.leftToday >= 0 ? tr('{0} left to spend today', M.rp(al.leftToday)) : tr('{0} over today\'s {1}', M.rp(-al.leftToday), M.rp(al.perDay)))
-    : tr('{0} account{1} combined', counted, counted === 1 ? '' : 's')
-
+  const balText = M.rp(shownBal), cut = balText.indexOf('Rp') + 2, balCur = balText.slice(0, cut), balNum = balText.slice(cut)
   const budgetBig = tb ? (tb.left >= 0 ? tr('{0} left', M.rp(shownLeft)) : tr('{0} over', M.rp(shownLeft))) : tr('{0} spent', M.rp(shownLeft))
   const budgetNote = tb ? (hide ? tr('Budget') : tr('{0}% of budget used', Math.round(tb.pct * 100))) : tr('Set a budget')
   const toBudget = () => (tb ? go('budget') : go('budget', { new: '1' }))
@@ -142,22 +138,21 @@ export default function Home() {
     <main className="main bk-home">
       <header className="bk-head">
         <TopBar />
-        <p className="hello">{tr('Hello,')} <b>{st.name || 'Denizar'}</b></p>
         <div className="heads">
-          <section className="bcard" aria-label={tr('Total balance')}>
-            <div className="bcard-top">
-              <button type="button" className="bcard-acc" onClick={() => go('accounts')}>{tr('Accounts')} <ChevronRight size={16} strokeWidth={2.6} /></button>
-              <span className="tnum">{todayLine}</span>
-            </div>
-            <div className="bcard-body">
-              <span className="muted">{tr('Total balance')}</span>
-              <div className="bcard-bal">
-                <span className="tnum">{M.rp(shownBal)}</span>
-                <button type="button" className="iconbtn" aria-label={hide ? tr('Show amounts') : tr('Hide amounts')} aria-pressed={hide} onClick={toggleHidden}>{hide ? <EyeOff size={25} /> : <Eye size={25} />}</button>
+          <section className="bal" aria-label={tr('Total balance')}>
+            <p className="hello">{tr('Hello,')} <b>{st.name || 'Denizar'}</b></p>
+            <div className="bal-l">{tr('Total balance')}<button type="button" className="iconbtn" aria-label={hide ? tr('Show amounts') : tr('Hide amounts')} aria-pressed={hide} onClick={toggleHidden}>{hide ? <EyeOff size={20} /> : <Eye size={20} />}</button></div>
+            <div className={cx('bal-n tnum', balText.length > 13 && 'long')}><span>{balCur}</span>{balNum}</div>
+            <div className="glass">
+              <div className="glass-f">
+                <button type="button" className="glass-a" onClick={() => go('accounts')}>
+                  <span className="grow"><b>{tr('Accounts')}</b><span>{noAcc ? tr('Add an account to get started') : tr('{0} account{1} combined', counted, counted === 1 ? '' : 's')}</span></span>
+                  <span className="glass-l" aria-hidden>{M.accounts().filter((a, i, l) => l.findIndex((b) => (logoSrc(b) || b.id) === (logoSrc(a) || a.id)) === i).sort((a, b) => +!logoSrc(a) - +!logoSrc(b)).slice(0, 4).map((a) => <AccIc key={a.id} a={a} size={15} />)}</span><ChevronRight size={18} />
+                </button>
+                {noAcc ? <button type="button" className="glass-b" onClick={() => go('accounts', { new: '1' })}><Plus size={19} />{tr('Add an account')}</button>
+                  : needBal ? <button type="button" className="glass-b" onClick={openBalances}><Wallet size={19} />{tr('Set your balances')}</button>
+                  : <button type="button" className="glass-b" onClick={() => go('history')}><ReceiptText size={19} />{tr('See transactions')}</button>}
               </div>
-              {noAcc ? <button type="button" className="bcard-link" onClick={() => go('accounts', { new: '1' })}><Plus size={21} />{tr('Add an account')}</button>
-                : needBal ? <button type="button" className="bcard-link" onClick={openBalances}><Wallet size={21} />{tr('Set your balances')}</button>
-                : <button type="button" className="bcard-link" onClick={() => go('history')}><ReceiptText size={21} />{tr('See transactions')}</button>}
             </div>
           </section>
           <section className="bpanel only-web" aria-label={tr('{0} budget', monthLabel(ym))}>

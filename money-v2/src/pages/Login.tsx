@@ -20,11 +20,11 @@ export default function Login() {
   return (
     <main className="main login">
       <header className="bk-head">
-        <div className="topbar"><span className="brand">luberra</span></div>
+        <div className="topbar"><span className="brand">weove.</span></div>
         <div className="bk-title"><h1>{tr('Sign in')}</h1></div>
       </header>
       <div className="stack">
-        <p className="tagline">Abundance, without limits.</p>
+        <p className="tagline">Grow with your money.</p>
         <p className="muted">{tr('Sign in with your account. Your data syncs between your iPhone and Mac.')}</p>
         <form className="stack" onSubmit={submit} noValidate>
           <Field label={tr('Email')} htmlFor="l-email"><input id="l-email" className="input" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>

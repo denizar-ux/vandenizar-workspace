@@ -90,7 +90,7 @@ function Reminder() {
   const [on, setOn] = useState(pushOn())
   const [busy, setBusy] = useState(false)
   useEffect(() => { pushStatus().then(setOn) }, [])
-  if (!pushSupported()) return <p className="small muted">{isIOS() && !isStandalone() ? tr('On iPhone, open Luberra from your Home Screen first: tap Share, then Add to Home Screen. Then come back here.') : tr('This browser can\'t show notifications.')}</p>
+  if (!pushSupported()) return <p className="small muted">{isIOS() && !isStandalone() ? tr('On iPhone, open Weove from your Home Screen first: tap Share, then Add to Home Screen. Then come back here.') : tr('This browser can\'t show notifications.')}</p>
   const flip = async (v: boolean) => {
     if (busy) return
     setBusy(true)
@@ -142,11 +142,11 @@ function DataTools() {
   const [acc, setAcc] = useState(M.accounts()[0]?.id || '')
   const [raw, setRaw] = useState('')
   const exp = async () => {
-    const res = await saveFile(`Luberra ${today()}.csv`, M.toCsv())
+    const res = await saveFile(`Weove ${today()}.csv`, M.toCsv())
     toast(res === 'saved' ? tr('CSV saved') : res === 'declined' ? tr('Download cancelled') : tr('Couldn\'t save the file here. Open the page inside Claude.'), undefined, res === 'failed' ? 'error' : undefined)
   }
   const expAll = async () => {
-    const res = await saveFile(`Luberra ${today()}.json`, M.toBackup(), 'application/json')
+    const res = await saveFile(`Weove ${today()}.json`, M.toBackup(), 'application/json')
     if (res !== 'declined') toast(res === 'saved' ? tr('Backup file saved') : tr('Could not save the file here'), undefined, res === 'failed' ? 'error' : undefined)
   }
   const pick = async (f?: File | null) => {
@@ -154,7 +154,7 @@ function DataTools() {
     const text = await f.text()
     if (/^\s*\{/.test(text)) {
       const b = M.readBackup(text)
-      if (!b) { toast(tr('This is not a Luberra backup file'), undefined, 'error'); return }
+      if (!b) { toast(tr('This is not a Weove backup file'), undefined, 'error'); return }
       if (await ask({ title: tr('Restore this backup?'), body: tr('{0} accounts and {1} transactions. Missing items come back and changed ones return to how they were. Anything newer stays.', b.accounts, b.tx), confirm: tr('Restore') }) !== 'confirm') return
       b.apply(); toast(tr('Restored {0} items', b.count)); return
     }

@@ -1,8 +1,8 @@
-/* luberra theme: clean navy banking look (Payno reference).
+/* weove theme: clean navy banking look (Payno reference).
    Inter Variable for UI and numbers (light for big figures), Playfair Display italic for accents.
    Loaded after styles.css + money.css and overrides their tokens. */
 
-/* ===== luberra: Payno-style navy theme ===== */
+/* ===== weove: Payno-style navy theme ===== */
 :root{--font:"Inter Variable","SF Pro Text",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
 --bg:#f2f4f8;--surface:#ffffff;--surface-2:#f1f3f7;--ink:#141a2b;--ink-2:#4a5266;--muted:#687084;--faint:#9ea4b2;--line:rgba(20,26,43,.07);--line-strong:rgba(20,26,43,.13);--border:var(--line-strong);
 --navy:#2b3d6d;--navy-2:#4a5f94;--navy-soft:#e8ecf5;--slate:#c3cde2;--btn:#2b3d6d;--btn-ink:#fff;--good:#2f9e6e;--wash:rgba(20,26,43,.05);
