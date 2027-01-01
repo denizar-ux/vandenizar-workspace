@@ -124,15 +124,14 @@ export default function Home() {
   const hide = M.hidden()
   const noAcc = !M.accounts().length
   const needBal = needsBalances()
+  const counted = M.accounts().filter((a) => !a.noAsset).length
 
-  // The account on the card: the daily-spending one, else the first that isn't a card.
-  const main = al?.acc || M.spendAccounts()[0] || M.accounts()[0]
-  const mainBal = main ? M.balances()[main.id] || 0 : 0
-  const shownBal = useCount(mainBal), shownLeft = useCount(tb ? Math.abs(tb.left) : month.expense)
+  // The card shows everything together, the same number as Net worth on the Accounts page.
+  const shownBal = useCount(tot.net), shownLeft = useCount(tb ? Math.abs(tb.left) : month.expense)
   const todayLine = noAcc ? tr('Add an account to get started')
     : needBal ? tr('Set your balance to see a daily amount')
     : al ? (al.leftToday >= 0 ? tr('{0} left to spend today', M.rp(al.leftToday)) : tr('{0} over today\'s {1}', M.rp(-al.leftToday), M.rp(al.perDay)))
-    : tr('{0} account{1}, {2} in total', M.accounts().length, M.accounts().length > 1 ? 's' : '', M.rp(tot.net))
+    : tr('{0} account{1} combined', counted, counted === 1 ? '' : 's')
 
   const budgetBig = tb ? (tb.left >= 0 ? tr('{0} left', M.rp(shownLeft)) : tr('{0} over', M.rp(shownLeft))) : tr('{0} spent', M.rp(shownLeft))
   const budgetNote = tb ? (hide ? tr('Budget') : tr('{0}% of budget used', Math.round(tb.pct * 100))) : tr('Set a budget')
@@ -145,13 +144,13 @@ export default function Home() {
         <TopBar />
         <p className="hello">{tr('Hello,')} <b>{st.name || 'Denizar'}</b></p>
         <div className="heads">
-          <section className="bcard" aria-label={main ? tr('{0} balance', main.name) : tr('Balance')}>
+          <section className="bcard" aria-label={tr('Total balance')}>
             <div className="bcard-top">
-              <button type="button" className="bcard-acc" onClick={() => go('accounts')}>{main?.name || tr('Accounts')} <ChevronRight size={16} strokeWidth={2.6} /></button>
+              <button type="button" className="bcard-acc" onClick={() => go('accounts')}>{tr('Accounts')} <ChevronRight size={16} strokeWidth={2.6} /></button>
               <span className="tnum">{todayLine}</span>
             </div>
             <div className="bcard-body">
-              <span className="muted">{tr('Balance')}</span>
+              <span className="muted">{tr('Total balance')}</span>
               <div className="bcard-bal">
                 <span className="tnum">{M.rp(shownBal)}</span>
                 <button type="button" className="iconbtn" aria-label={hide ? tr('Show amounts') : tr('Hide amounts')} aria-pressed={hide} onClick={toggleHidden}>{hide ? <EyeOff size={25} /> : <Eye size={25} />}</button>

@@ -35,7 +35,7 @@ export default function Settings() {
           <Field label={tr('Language')}><Segmented label={tr('Language')} value={lang()} onChange={(v) => { setLang(v); M.setSettings({ lang: v }) }} options={[{ value: 'id', label: 'Indonesia' }, { value: 'en', label: 'English' }]} /></Field>
           <Field label={tr('Appearance')}><Segmented label={tr('Appearance')} value={theme} onChange={(v) => { setT(v); setTheme(v) }} options={[{ value: 'system', label: tr('System') }, { value: 'light', label: tr('Light') }, { value: 'dark', label: tr('Dark') }]} /></Field>
           <AccountPick label={tr('Daily allowance from')} value={st.allowanceAcc || M.allowance()?.acc.id || ''} onChange={(v) => M.setSettings({ allowanceAcc: v })} allowCredit={false} />
-          <p className="small muted">{tr('Home shows this account\'s balance and splits it over the days left in the month.')}</p>
+          <p className="small muted">{tr('Home splits this account\'s balance over the days left in the month.')}</p>
           {hapticsSupported && <SwitchRow label={tr('Vibrate on tap')} sub={tr('A light tick when you press a button')} on={hap} set={(v) => { setHaptics(v); setHap(v); notifyAll() }} />}
         </Accordion>
 
