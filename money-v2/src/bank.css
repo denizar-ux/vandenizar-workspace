@@ -390,3 +390,7 @@ body.sheet-open { position: fixed; left: 0; right: 0; width: 100%; overflow: hid
 .logo-b { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 74px; padding: 9px 2px 7px; border: 1.5px solid transparent; border-radius: 14px; background: none; color: var(--ink); font-size: 13px; line-height: 1.2; text-align: center; transition: transform .16s var(--ease), background-color .18s; }
 .logo-b:active { transform: scale(.95); } .logo-b.on { border-color: var(--btn); background: var(--navy-soft); }
 .logogrid + p a { color: var(--link); }
+
+/* savings progress under an account */
+.acc-goal { display: block; margin-top: 8px; }
+.acc-goal .pbar { height: 6px; display: block; }

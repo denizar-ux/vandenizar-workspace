@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Plus, ArrowLeftRight, Minus, Scale, List, Pencil, Trash2, Archive, HandCoins, ChevronDown } from 'lucide-react'
+import { Plus, ArrowLeftRight, Minus, Scale, List, Pencil, Trash2, PiggyBank, Archive, HandCoins, ChevronDown } from 'lucide-react'
 import * as M from '../lib/money'
 import { today, fmtDay, relIn, fmtShort } from '../lib/date'
 import { go, useRoute, setQ } from '../lib/router'
@@ -47,6 +47,7 @@ function AccountList() {
         <span className="upnext-title tnum">{M.rp(t.net)}</span>
         <div className="networth">
           <span><span className="xs ink2">{tr('Cash & banks')}</span><b className="tnum">{M.rp(t.cash)}</b></span>
+          {t.savings !== 0 && <span><span className="xs ink2">{tr('Savings')}</span><b className="tnum">{M.rp(t.savings)}</b></span>}
           {t.invest !== 0 && <span><span className="xs ink2">{tr('Investments')}</span><b className="tnum">{M.rp(t.invest)}</b></span>}
           {t.cardDebt > 0 && <span><span className="xs ink2">{tr('Card debt')}</span><b className="tnum neg">−{M.rp(t.cardDebt)}</b></span>}
           {t.owedToMe > 0 && <span><span className="xs ink2">{tr('Owed to you')}</span><b className="tnum">{M.rp(t.owedToMe)}</b></span>}
@@ -58,7 +59,7 @@ function AccountList() {
         <div className="groups">
           {groups.map(({ ty, list }) => (
             <section key={ty.id} className="stack" style={{ gap: 8 }}>
-              <div className="dayhead"><span className="group-title">{M.accType(ty.id, true)}</span><span className="small muted tnum">{M.rp(list.reduce((s, a) => s + (bal[a.id] || 0), 0))}</span></div>
+              <div className="dayhead"><span className="group-title">{M.accType(ty.id, true)}</span><span className="small muted tnum">{M.rp(list.reduce((s, a) => s + (a.noAsset ? 0 : bal[a.id] || 0), 0))}</span></div>
               <div className="list">{list.map((a) => <AccRow key={a.id} a={a} onClick={() => setOpen(a.id)} />)}</div>
             </section>
           ))}
@@ -83,6 +84,9 @@ function AccountSheet({ id, onClose, onEdit }: { id: string; onClose: () => void
   if (!a) return null
   const b = M.balances()[a.id] || 0
   const ci = a.type === 'credit' ? M.cardInfo(a) : null
+  const g = M.goalState(a)
+  const sav = a.type === 'savings'
+  const spend = M.allowance()?.acc.id || M.spendAccounts()[0]?.id
   const list = M.txSorted().filter((x) => x.accountId === a.id || x.toAccountId === a.id).slice(0, 8)
   const doSet = () => {
     const n = M.parseAmount(val.replace(/^[−-]/, '-'))
@@ -101,10 +105,19 @@ function AccountSheet({ id, onClose, onEdit }: { id: string; onClose: () => void
           {ci.billLeft > 0 && <Button variant="primary" onClick={() => { onClose(); openTx({ type: 'transfer', toAccountId: a.id, amount: ci.billLeft, accountId: M.accounts().find((x) => x.type === 'bank')?.id, note: tr('{0} bill', a.name) }) }}>{tr('Pay the bill')}</Button>}
         </div>
       )}
+      {g ? (
+        <div className="card stack" style={{ gap: 8 }}>
+          <div className="row between small"><span>{tr('Goal')} <b className="tnum">{M.rp(g.goal)}</b></span><b className="tnum">{M.hidden() ? '•••' : M.goalPct(g) + '%'}</b></div>
+          <Bar pct={g.pct} />
+          <span className="small muted tnum">{g.done ? tr('Goal reached') : tr('{0} to go', M.rp(g.left))}</span>
+        </div>
+      ) : sav && <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} onClick={() => onEdit(a)}>{tr('Set a goal')}</button>}
+      {a.noAsset && <p className="small muted">{tr('Not counted in your net worth.')}</p>}
       <div className="actgrid">
+        {sav && <button className="act" onClick={() => { onClose(); openTx({ type: 'transfer', accountId: spend, toAccountId: a.id }) }}><PiggyBank size={18} />{tr('Save up')}</button>}
         <button className="act" onClick={() => { onClose(); openTx({ type: 'expense', accountId: a.id }) }}><Minus size={18} />{tr('Expense')}</button>
-        <button className="act" onClick={() => { onClose(); openTx({ type: 'income', accountId: a.id }) }}><Plus size={18} />{tr('Income')}</button>
-        <button className="act" onClick={() => { onClose(); openTx({ type: 'transfer', accountId: a.id }) }}><ArrowLeftRight size={18} />{tr('Transfer')}</button>
+        {!sav && <button className="act" onClick={() => { onClose(); openTx({ type: 'income', accountId: a.id }) }}><Plus size={18} />{tr('Income')}</button>}
+        <button className="act" onClick={() => { onClose(); openTx({ type: 'transfer', accountId: a.id, toAccountId: sav ? spend : undefined }) }}><ArrowLeftRight size={18} />{sav ? tr('Take out') : tr('Transfer')}</button>
         <button className="act" onClick={() => setSetting(!setting)}><Scale size={18} />{a.type === 'invest' ? tr('Update value') : tr('Fix balance')}</button>
       </div>
       {setting && (
@@ -134,9 +147,11 @@ function AccountEdit({ a, onClose }: { a: Partial<M.Account>; onClose: () => voi
   const [cycle, setCycle] = useState(a.cycleDay || 15)
   const [due, setDue] = useState(a.dueDay || 2)
   const [limit, setLimit] = useState(a.creditLimit ? String(a.creditLimit) : '')
+  const [goal, setGoal] = useState(a.goal ? String(a.goal) : '')
+  const [asset, setAsset] = useState(!a.noAsset)
   const save = () => {
     if (!name.trim()) return toast(tr('Give it a name'), undefined, 'error')
-    const rec = M.saveAccount({ ...a, name: name.trim(), type, tone: tn, logo: logo || undefined, cycleDay: type === 'credit' ? cycle : null, dueDay: type === 'credit' ? due : null, creditLimit: type === 'credit' ? M.parseAmount(limit) : undefined })
+    const rec = M.saveAccount({ ...a, name: name.trim(), type, tone: tn, logo: logo || undefined, cycleDay: type === 'credit' ? cycle : null, dueDay: type === 'credit' ? due : null, creditLimit: type === 'credit' ? M.parseAmount(limit) : undefined, goal: (type === 'savings' && M.parseAmount(goal)) || undefined, noAsset: asset ? undefined : true })
     if (!a.id && init) { const n = M.parseAmount(init); if (n) M.saveTx({ type: 'adjust', amount: type === 'credit' ? -n : n, accountId: rec.id, date: today(), note: 'Starting balance' }) }
     toast(a.id ? tr('Saved') : tr('Account added')); onClose()
   }
@@ -149,12 +164,13 @@ function AccountEdit({ a, onClose }: { a: Partial<M.Account>; onClose: () => voi
   return (
     <Sheet open onClose={onClose} title={a.id ? tr('Edit account') : tr('New account')} footer={<div className="row gap8">{a.id && <Button variant="ghost" icon={<Trash2 size={18} />} aria-label={tr('Delete account')} onClick={del} />}<Button variant="primary" size="lg" block onClick={save}>{tr('Save')}</Button></div>}>
       <Field label={tr('Type')}><Chips label={tr('Type')} value={type} onChange={setType} options={M.ACC_TYPES.map((x) => ({ value: x.id, label: M.accType(x.id) }))} /></Field>
-      <Field label={tr('Name')} htmlFor="a-name"><input id="a-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'invest' ? 'Bibit RDPU' : 'Daily Life'} data-autofocus={!a.id || undefined} /></Field>
+      <Field label={tr('Name')} htmlFor="a-name"><input id="a-name" className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={type === 'invest' ? 'Bibit RDPU' : type === 'savings' ? 'Wedding' : 'Daily Life'} data-autofocus={!a.id || undefined} /></Field>
       <LogoPick a={{ name, type, tone: tn }} value={logo} onChange={setLogo} />
       {!logoSrc({ name, logo }) && <Field label={tr('Color')}>
         <div className="row gap8 wrap">{M.TONES.map((t) => <button key={t} type="button" className={cx('swatch', 'bg-' + t, tn === t && 'on')} aria-label={t} aria-pressed={tn === t} onClick={() => setTn(t)} />)}</div>
       </Field>}
       {!a.id && <Field label={type === 'credit' ? tr('Owed right now') : type === 'invest' ? tr('Current value') : tr('Balance right now')}><AmountInput value={init} onChange={setInit} id="a-init" /></Field>}
+      {type === 'savings' && <Field label={tr('Savings goal')} hint={tr('Optional. Shows how far you are, in percent.')}><AmountInput value={goal} onChange={setGoal} id="a-goal" /></Field>}
       {type === 'credit' && <>
         <div className="grid2">
           <Field label={tr('Statement day')} htmlFor="a-cyc" hint={tr('Cycle starts on this date')}><input id="a-cyc" className="input tnum" type="number" min={1} max={28} value={cycle} onChange={(e) => setCycle(Math.min(28, Math.max(1, +e.target.value || 1)))} /></Field>
@@ -162,6 +178,7 @@ function AccountEdit({ a, onClose }: { a: Partial<M.Account>; onClose: () => voi
         </div>
         <Field label={tr('Credit limit')} hint={tr('Optional')}><AmountInput value={limit} onChange={setLimit} id="a-limit" /></Field>
       </>}
+      <SwitchRow label={tr('Count in asset')} sub={type === 'credit' ? tr('Turn off to leave this card out of your net worth') : tr('Turn off to leave this balance out of your net worth')} on={asset} set={setAsset} />
     </Sheet>
   )
 }

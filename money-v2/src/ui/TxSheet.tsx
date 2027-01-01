@@ -179,7 +179,8 @@ function TxSheet({ o }: { o: Opts }) {
   const live = M.accounts()
   const has = (id?: string) => (id && live.some((a) => a.id === id) ? id : '')
   const dailyAcc = M.allowance()?.acc.id
-  const firstAcc = (type === 'expense' && has(dailyAcc)) || has(pref<string>('lastAcc', '')) || has(dailyAcc) || live[0]?.id || ''
+  const last = pref<string>('lastAcc', '')
+  const firstAcc = (type === 'expense' && has(dailyAcc)) || (M.account(last)?.type !== 'savings' && has(last)) || has(dailyAcc) || M.spendAccounts()[0]?.id || live[0]?.id || ''
   const byCat = pref<Record<string, string>>('accByCat', {})
   const catAcc = o.catId ? has(byCat[M.topCatId(o.catId)]) : ''
   const [accTouched, setAccTouched] = useState(!!(e || r || o.accountId))

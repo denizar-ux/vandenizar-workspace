@@ -6,6 +6,7 @@ import { fmtDay, relDay } from '../lib/date'
 import { openTx } from './TxSheet'
 import { CatIc, AccIc } from './icons'
 import { cx } from './kit'
+import { Bar } from './Shell'
 import { tr } from '../lib/i18n'
 
 /** Notes the app writes itself. */
@@ -110,10 +111,11 @@ export function Columns({ cols, onPick, sel }: { cols: { key: string; label: str
 
 export function AccRow({ a, onClick, right }: { a: M.Account; onClick?: () => void; right?: React.ReactNode }) {
   const b = M.balances()[a.id] || 0
+  const g = right ? null : M.goalState(a)
   return (
     <button className="li" onClick={onClick}>
       <AccIc a={a} />
-      <span className="li-main"><span className="li-title">{a.name}</span><span className="li-sub">{M.accType(a.type)}</span></span>
+      <span className="li-main"><span className="li-title">{a.name}</span><span className="li-sub tnum">{g ? (M.hidden() ? tr('Has a goal') : g.done ? tr('Goal reached') : tr('{0}% of {1}', M.goalPct(g), M.rpc(g.goal))) : M.accType(a.type)}{a.noAsset ? tr(', not in assets') : ''}</span>{g && <span className="acc-goal"><Bar pct={g.pct} /></span>}</span>
       {right ?? <span className={cx('tx-amt tnum', b < 0 && 'neg')}>{a.type === 'credit' && b < 0 ? M.rp(-b) + ' owed' : M.rp(b)}</span>}
     </button>
   )

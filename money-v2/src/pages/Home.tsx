@@ -126,7 +126,7 @@ export default function Home() {
   const needBal = needsBalances()
 
   // The account on the card: the daily-spending one, else the first that isn't a card.
-  const main = al?.acc || M.accounts().find((a) => a.type !== 'credit' && a.type !== 'invest') || M.accounts()[0]
+  const main = al?.acc || M.spendAccounts()[0] || M.accounts()[0]
   const mainBal = main ? M.balances()[main.id] || 0 : 0
   const shownBal = useCount(mainBal), shownLeft = useCount(tb ? Math.abs(tb.left) : month.expense)
   const todayLine = noAcc ? tr('Add an account to get started')
@@ -259,7 +259,7 @@ export default function Home() {
               <div className="list">
                 <button type="button" className="li" onClick={() => go('accounts')}>
                   <span className="ic ic-blue"><Wallet size={20} /></span>
-                  <span className="li-main"><span className="li-title">{tr('Net worth')}</span><span className="li-sub tnum">{tr('Cash {0}{1}{2}', M.rpc(tot.cash), tot.invest !== 0 ? tr(', invested {0}', M.rpc(tot.invest)) : '', tot.cardDebt > 0 ? tr(', card −{0}', M.rpc(tot.cardDebt)) : '')}</span></span>
+                  <span className="li-main"><span className="li-title">{tr('Net worth')}</span><span className="li-sub tnum">{tr('Cash {0}{1}{2}', M.rpc(tot.cash), (tot.savings !== 0 ? tr(', savings {0}', M.rpc(tot.savings)) : '') + (tot.invest !== 0 ? tr(', invested {0}', M.rpc(tot.invest)) : ''), tot.cardDebt > 0 ? tr(', card −{0}', M.rpc(tot.cardDebt)) : '')}</span></span>
                   <span className={cx('tx-amt tnum', tot.net < 0 && 'neg')}>{M.rp(tot.net)}</span>
                 </button>
                 {ci && card && (

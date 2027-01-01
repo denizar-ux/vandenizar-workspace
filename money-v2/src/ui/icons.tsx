@@ -31,6 +31,6 @@ export function AccIc({ a, size = 18 }: { a?: Partial<Account>; size?: number })
   const src = logoSrc(a)
   const [bad, setBad] = useState('') // a logo that doesn't load falls back to the letter
   if (src && bad !== src) return <span className="ic ic-acc ic-logo" aria-hidden><img src={src} alt="" draggable={false} onError={() => setBad(src)} /></span>
-  const I = !a ? Wallet : a.type === 'credit' ? CreditCard : a.type === 'cash' ? Banknote : a.type === 'invest' ? TrendingUp : a.type === 'ewallet' ? Smartphone : null
+  const I = !a ? Wallet : a.type === 'credit' ? CreditCard : a.type === 'cash' ? Banknote : a.type === 'invest' ? TrendingUp : a.type === 'savings' ? PiggyBank : a.type === 'ewallet' ? Smartphone : null
   return <span className={cx('ic ic-acc', 'bg-' + tone(a?.tone))} aria-hidden>{I ? <I size={size} /> : <b>{(a?.name || '?').slice(0, 1).toUpperCase()}</b>}</span>
 }

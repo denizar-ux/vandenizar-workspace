@@ -7,8 +7,8 @@ import { today, addDays, diffDays, daysInMonth, startOfWeek, addMonths, shiftYm,
 // ---------- types ----------
 export type TxType = 'expense' | 'income' | 'transfer' | 'adjust' | 'debt'
 export interface Tx { id: string; type: TxType; amount: number; fee?: number; catId?: string; accountId?: string; toAccountId?: string; date: string; time?: string; note?: string; tags?: string[]; debtId?: string; action?: 'lend' | 'borrow' | 'repay' | 'collect'; recurId?: string; createdAt?: number }
-export type AccType = 'bank' | 'ewallet' | 'cash' | 'credit' | 'invest'
-export interface Account { id: string; name: string; bank?: string; type: AccType; tone?: string; order?: number; initial?: number; archived?: boolean; cycleDay?: number | null; dueDay?: number | null; creditLimit?: number; /** see lib/logos */ logo?: string }
+export type AccType = 'bank' | 'ewallet' | 'cash' | 'savings' | 'credit' | 'invest'
+export interface Account { id: string; name: string; bank?: string; type: AccType; tone?: string; order?: number; initial?: number; archived?: boolean; cycleDay?: number | null; dueDay?: number | null; creditLimit?: number; /** savings only: what this account is saving up to */ goal?: number; /** kept out of net worth and the totals */ noAsset?: boolean; /** see lib/logos */ logo?: string }
 export interface Cat { id: string; kind: 'expense' | 'income'; icon: string; name: string; tone: string; order: number; parentId: string; system?: boolean; hidden?: boolean }
 export type Period = 'week' | 'month' | 'custom'
 export interface Budget { id: string; catId: string; amount: number; period: Period; start?: string; end?: string; name?: string }
@@ -24,7 +24,7 @@ const OLD: Record<string, string> = { 't-blue': 'cyan', 't-violet': 'lavender', 
 export const tone = (t?: string) => (t && (OLD[t] || t)) || 'grey'
 
 export const ACC_TYPES: { id: AccType; label: string; plural: string }[] = [
-  { id: 'bank', label: 'Bank', plural: 'Bank' }, { id: 'ewallet', label: 'E-wallet', plural: 'E-wallets' }, { id: 'cash', label: 'Cash', plural: 'Cash' },
+  { id: 'bank', label: 'Bank', plural: 'Bank' }, { id: 'savings', label: 'Savings', plural: 'Savings' }, { id: 'ewallet', label: 'E-wallet', plural: 'E-wallets' }, { id: 'cash', label: 'Cash', plural: 'Cash' },
   { id: 'credit', label: 'Credit card', plural: 'Credit cards' }, { id: 'invest', label: 'Investment', plural: 'Investments' },
 ]
 export const FEE_PRESETS = [{ v: 0, label: 'Free' }, { v: 2500, label: 'BI-FAST 2.500' }, { v: 6500, label: 'Online 6.500' }]
@@ -148,16 +148,29 @@ export const balances = memo(() => {
 })
 export function totals() {
   const bal = balances()
-  let cash = 0, invest = 0, cardDebt = 0
+  let cash = 0, savings = 0, invest = 0, cardDebt = 0
   for (const a of accounts()) {
+    if (a.noAsset) continue
     const b = bal[a.id] || 0
     if (a.type === 'credit') cardDebt += Math.max(0, -b)
     else if (a.type === 'invest') invest += b
+    else if (a.type === 'savings') savings += b
     else cash += b
   }
   const d = debtTotals()
-  return { cash, invest, cardDebt, owedToMe: d.owedToMe, iOwe: d.iOwe, net: cash + invest - cardDebt + d.owedToMe - d.iOwe }
+  return { cash, savings, invest, cardDebt, owedToMe: d.owedToMe, iOwe: d.iOwe, net: cash + savings + invest - cardDebt + d.owedToMe - d.iOwe }
 }
+
+/** Progress of a savings account towards its goal, or null when it has none. */
+export function goalState(a: Account) {
+  if (a.type !== 'savings' || !a.goal || a.goal <= 0) return null
+  const saved = Math.max(0, balances()[a.id] || 0)
+  return { goal: a.goal, saved, left: Math.max(0, a.goal - saved), pct: saved / a.goal, done: saved >= a.goal }
+}
+/** 99.6% is not there yet: only a full goal reads 100%. */
+export const goalPct = (g: { pct: number; done: boolean }) => (g.done ? Math.round(g.pct * 100) : Math.min(99, Math.floor(g.pct * 100)))
+/** Accounts that money is normally spent from. */
+export const spendAccounts = () => accounts().filter((a) => a.type !== 'credit' && a.type !== 'invest' && a.type !== 'savings')
 
 // ---------- ranges & stats ----------
 export interface Range { start: string; end: string }
@@ -356,7 +369,7 @@ export const debtTotals = memo(() => {
 export function allowance() {
   const st = settings()
   const list = accounts().filter((a) => a.type !== 'credit' && a.type !== 'invest')
-  const acc = list.find((a) => a.id === st.allowanceAcc) || list.find((a) => /daily/i.test(a.name))
+  const acc = list.find((a) => a.id === st.allowanceAcc) || spendAccounts().find((a) => /\bdaily\b/i.test(a.name)) || spendAccounts().find((a) => /\bspend\b/i.test(a.name))
   if (!acc) return null
   const t0 = today()
   const daysLeft = daysInMonth(t0) - +t0.slice(8) + 1
