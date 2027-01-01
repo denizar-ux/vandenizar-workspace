@@ -58,7 +58,7 @@ export function TopBar() {
   return (
     <>
       <div className="topbar">
-        <button type="button" className="brand" onClick={() => go('home')} aria-label={tr('Vandenizar Money, go to Home')}>vandenizar<span> money</span></button>
+        <button type="button" className="brand" onClick={() => go('home')} aria-label={tr('Luberra, go to Home')}>luberra</button>
         <nav className="webnav" aria-label={tr('Main')}>
           {TABS.map((t) => <button key={t.id} type="button" className={cx(r.view === t.id && 'on')} aria-current={r.view === t.id ? 'page' : undefined} onClick={() => go(t.id)}>{tr(t.label)}</button>)}
         </nav>

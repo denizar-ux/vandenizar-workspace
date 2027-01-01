@@ -41,7 +41,7 @@ export async function pushStatus() {
 /** Call straight from a tap: iOS only shows the permission prompt then. */
 export async function enablePush() {
   const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error(perm === 'denied' ? tr('Notifications are blocked. Allow them for Money in your device settings, then try again.') : tr('Notifications were not allowed.'))
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? tr('Notifications are blocked. Allow them for Luberra in your device settings, then try again.') : tr('Notifications were not allowed.'))
   const { data } = await sb.auth.getSession()
   const user = data.session?.user
   if (!user) throw new Error(tr('Sign in first.'))

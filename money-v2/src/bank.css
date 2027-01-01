@@ -1,4 +1,4 @@
-/* Vandenizar Money: blue banking layout. Blue header, white sheet, drawn category tiles, bottom bar with a
+/* luberra: blue banking layout. Blue header, white sheet, drawn category tiles, bottom bar with a
    raised Add button; the web gets the same parts with the menu in the header.
    Loaded last; overrides tokens and surfaces from styles.css, money.css and theme.css. */
 @font-face { font-family: 'Figtree Variable'; font-style: normal; font-weight: 300 900; font-display: swap; src: url('./fonts/figtree-latin-wght-normal.woff2') format('woff2'); }
@@ -56,7 +56,7 @@ body::before { height: var(--sat); background: var(--head); }
 .main > .stack.narrow > * { width: 100%; max-width: 720px; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 48px; }
 .brand { border: 0; background: none; padding: 8px 0; color: #fff; font-size: 22px; font-weight: 720; letter-spacing: -.025em; white-space: nowrap; }
-.brand span { font-weight: 465; color: #9ad4fa; }
+.login .tagline { font-size: 19px; font-style: italic; letter-spacing: -.01em; }
 .topacts { display: flex; align-items: center; margin-right: -10px; }
 .topacts .iconbtn { color: #fff; }
 .topacts .iconbtn:hover, .webnav button:hover { background: rgba(255, 255, 255, .12); }

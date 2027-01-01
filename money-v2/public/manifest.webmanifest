@@ -1,6 +1,8 @@
 {
-  "name": "Vandenizar Money",
-  "short_name": "Money",
+  "name": "luberra",
+  "short_name": "luberra",
+  "description": "Abundance, without limits.",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

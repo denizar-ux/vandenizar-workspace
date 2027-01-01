@@ -1,6 +1,6 @@
-// Vandenizar Money service worker: opens offline and receives the evening reminder.
+// luberra service worker: opens offline and receives the evening reminder.
 // The app is one HTML file and is always asked from the network first, so new versions arrive on the next open.
-const VERSION = 'vz-money-v2'
+const VERSION = 'vz-money-v3'
 const SHELL = ['./', './manifest.webmanifest', './icon-192.png', './apple-touch-icon.png']
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))
@@ -30,7 +30,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {}
   try { d = e.data ? e.data.json() : {} } catch { d = { body: e.data ? e.data.text() : '' } }
-  e.waitUntil(self.registration.showNotification(d.title || 'Vandenizar Money', { body: d.body || '', tag: d.tag || 'vz-money', icon: './icon-192.png', badge: './icon-192.png' }))
+  e.waitUntil(self.registration.showNotification(d.title || 'luberra', { body: d.body || '', tag: d.tag || 'vz-money', icon: './icon-192.png', badge: './icon-192.png' }))
 })
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()

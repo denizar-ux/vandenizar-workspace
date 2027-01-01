@@ -1,4 +1,4 @@
-# Vandenizar Money v2
+# luberra (money-v2)
 
 Replaces the v1 Money app at the same artifact URL (https://claude.ai/artifact/Hx9qR3uSi4rppmbHCroATj).
 Content OS look (React 18 + TS + Vite, single file). Data: the artifact's own db (capabilities `db`, `downloads`).
