@@ -1,5 +1,6 @@
 // Evening reminder: subscribes this device to web push. The Supabase function "money-push" sends it.
 import { sb } from './supabase'
+import { tr } from './i18n'
 
 const VAPID_PUBLIC = 'BFPkY9UzbadR5YZERroJ5TWg07DfRHN6YfFcOqlRxTwiAdi2zVouilGa_hry4M9wnN0_RGJnsEn25CdVq-NB_Cs'
 const FN_URL = 'https://ngdsdkqimosiiqzdacci.supabase.co/functions/v1/money-push'
@@ -40,10 +41,10 @@ export async function pushStatus() {
 /** Call straight from a tap: iOS only shows the permission prompt then. */
 export async function enablePush() {
   const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked. Allow them for Money in your device settings, then try again.' : 'Notifications were not allowed.')
+  if (perm !== 'granted') throw new Error(perm === 'denied' ? tr('Notifications are blocked. Allow them for Money in your device settings, then try again.') : tr('Notifications were not allowed.'))
   const { data } = await sb.auth.getSession()
   const user = data.session?.user
-  if (!user) throw new Error('Sign in first.')
+  if (!user) throw new Error(tr('Sign in first.'))
   const reg = await registration()
   const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC) }))
   const j = sub.toJSON()
@@ -61,9 +62,9 @@ export async function disablePush() {
 export async function testPush(): Promise<number> {
   const { data } = await sb.auth.getSession()
   const token = data.session?.access_token
-  if (!token) throw new Error('Sign in first.')
+  if (!token) throw new Error(tr('Sign in first.'))
   const res = await fetch(FN_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}' })
   const out = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(out.error || 'Could not send a test.')
+  if (!res.ok) throw new Error(out.error || tr('Could not send a test.'))
   return out.sent || 0
 }

@@ -1,3 +1,5 @@
+import { lang, tr } from './i18n'
+
 // Calendar days are 'YYYY-MM-DD' in WIB (Asia/Jakarta), like the other Vandenizar apps.
 export const TZ = 'Asia/Jakarta'
 
@@ -24,32 +26,35 @@ export function addMonths(d: string, n: number, anchorDay = +d.slice(8)) {
 }
 export const monthEnd = (ym: string) => `${ym}-${String(daysInMonth(ym + '-01')).padStart(2, '0')}`
 
-const WD = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-const WDL = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const MOL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-export const WEEKDAYS = WD
+const NAMES = {
+  en: {
+    wd: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], wdl: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+    mo: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], mol: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  },
+  id: {
+    wd: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'], wdl: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
+    mo: ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'], mol: ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'],
+  },
+}
+const N = () => NAMES[lang()]
+export const weekdays = () => N().wd
 
 export function fmtDay(d: string, o: { long?: boolean; year?: boolean } = {}) {
   if (!d) return ''
   const [y, m, dd] = d.split('-').map(Number)
   const yr = o.year || y !== +today().slice(0, 4) ? ' ' + y : ''
-  return o.long ? `${WDL[dow(d)]}, ${dd} ${MOL[m - 1]}${yr}` : `${WD[dow(d)]} ${dd} ${MO[m - 1]}${yr}`
+  return o.long ? `${N().wdl[dow(d)]}, ${dd} ${N().mol[m - 1]}${yr}` : `${N().wd[dow(d)]} ${dd} ${N().mo[m - 1]}${yr}`
 }
-export const fmtShort = (d: string) => { const [, m, dd] = d.split('-').map(Number); return `${dd} ${MO[m - 1]}` }
-export const monthLabel = (ym: string, short = false) => { const [y, m] = ym.split('-').map(Number); return `${(short ? MO : MOL)[m - 1]}${y !== +today().slice(0, 4) ? ' ' + y : ''}` }
-export const monthShort = (ym: string) => MO[+ym.slice(5, 7) - 1]
+export const fmtShort = (d: string) => { const [, m, dd] = d.split('-').map(Number); return `${dd} ${N().mo[m - 1]}` }
+export const monthLabel = (ym: string, short = false) => { const [y, m] = ym.split('-').map(Number); return `${(short ? N().mo : N().mol)[m - 1]}${y !== +today().slice(0, 4) ? ' ' + y : ''}` }
+export const monthShort = (ym: string) => N().mo[+ym.slice(5, 7) - 1]
 export function relDay(d: string) {
   const n = diffDays(d, today())
-  if (n === 0) return 'Today'
-  if (n === -1) return 'Yesterday'
-  if (n === 1) return 'Tomorrow'
-  if (n > 1 && n < 7) return 'In ' + n + ' days'
+  if (n === 0) return tr('Today')
+  if (n === -1) return tr('Yesterday')
+  if (n === 1) return tr('Tomorrow')
+  if (n > 1 && n < 7) return tr('In {0} days', n)
   return fmtDay(d)
 }
 /** relDay for the middle of a sentence: "tomorrow", but "Tue 2 Feb" keeps its capitals. */
 export const relIn = (d: string) => { const s = relDay(d); return s === fmtDay(d) ? s : s.toLowerCase() }
-export function greeting() {
-  const h = hourNow()
-  return h < 4 ? 'Late night' : h < 11 ? 'Good morning' : h < 15 ? 'Good afternoon' : h < 19 ? 'Good evening' : 'Good night'
-}

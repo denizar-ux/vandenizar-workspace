@@ -9,6 +9,7 @@ import { applyTheme } from './lib/theme'
 import { useRoute, startAction, go, onHash } from './lib/router'
 import { registerSW, pushStatus } from './lib/push'
 import * as M from './lib/money'
+import { lang, setLang } from './lib/i18n'
 import { Hosts, Skeleton } from './ui/kit'
 import { Dock, PageHead } from './ui/Shell'
 import { TxHost, openTx } from './ui/TxSheet'
@@ -27,6 +28,8 @@ try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () =
 function App() {
   useStore()
   const r = useRoute()
+  const want = M.settings().lang
+  if (want && want !== lang()) setLang(want)
   if (store.auth === 'out') return <div className="app app-login"><Login /><Hosts /></div>
   const empty = !store.ready && !M.allAccounts().length
   const page = empty ? <main className="main"><PageHead title="Loading" /><div className="stack"><Skeleton /></div></main>

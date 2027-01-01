@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Trash2, X, Repeat, ChevronDown, Delete } from 'lucide-react'
+import { Trash2, X, Repeat, ChevronDown, Delete, ArrowLeftRight, Tag as TagIc } from 'lucide-react'
 import * as M from '../lib/money'
 import { today, addDays, nowTime, fmtDay } from '../lib/date'
 import { pref, setPref } from '../lib/prefs'
@@ -9,6 +9,8 @@ import { DateField, TimeField } from './DateInput'
 import { CatIc, CatArt, AccIc } from './icons'
 import { Glyph } from './glyphs'
 import { go } from '../lib/router'
+import { Hap } from '../lib/haptics'
+import { tr } from '../lib/i18n'
 
 // ---------- tiny open/close bus ----------
 type Opts = { type?: 'expense' | 'income' | 'transfer'; tx?: M.Tx; date?: string; catId?: string; accountId?: string; toAccountId?: string; amount?: number; note?: string; due?: { r: M.Recur; date: string } }
@@ -39,7 +41,7 @@ export const AmountInput = ({ value, onChange, id = 'amount', autoFocus, pad, on
   return (
     <div className="amt">
       <span className="amt-rp" aria-hidden>Rp</span>
-      <input id={id} className="amt-input tnum" inputMode={pad ? 'none' : 'numeric'} readOnly={pad} enterKeyHint="done" autoComplete="off" placeholder="0" value={fmtAmt(value)} onFocus={onFocus} onClick={onFocus} onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter() } }} onChange={(e) => onAmt(e.target.value, onChange)} data-autofocus={autoFocus || undefined} aria-label="Amount in rupiah" />
+      <input id={id} className="amt-input tnum" inputMode={pad ? 'none' : 'numeric'} readOnly={pad} enterKeyHint="done" autoComplete="off" placeholder="0" value={fmtAmt(value)} onFocus={onFocus} onClick={onFocus} onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter() } }} onChange={(e) => onAmt(e.target.value, onChange)} data-autofocus={autoFocus || undefined} aria-label={tr('Amount in rupiah')} />
       {shorthand && n > 0 && <span className="amt-hint tnum">{M.rp(n, { show: true })}</span>}
     </div>
   )
@@ -52,13 +54,13 @@ function Keypad({ value, onChange }: { value: string; onChange: (v: string) => v
     onChange((k === 'del' ? d.slice(0, -1) : d + k).replace(/^0+/, '').slice(0, 12))
   }
   return (
-    <div className="keypad" role="group" aria-label="Number keys">
-      {KEYS.map((k) => <button key={k} type="button" aria-label={k === 'del' ? 'Delete last digit' : k} onClick={() => press(k)}>{k === 'del' ? <Delete size={26} /> : k}</button>)}
+    <div className="keypad" role="group" aria-label={tr('Number keys')}>
+      {KEYS.map((k) => <button key={k} type="button" aria-label={k === 'del' ? tr('Delete last digit') : k} onClick={() => press(k)}>{k === 'del' ? <Delete size={26} /> : k}<Hap /></button>)}
     </div>
   )
 }
 
-export function AccountPick({ value, onChange, exclude, label = 'Account', allowCredit = true }: { value: string; onChange: (v: string) => void; exclude?: string; label?: string; allowCredit?: boolean }) {
+export function AccountPick({ value, onChange, exclude, label = tr('Account'), allowCredit = true }: { value: string; onChange: (v: string) => void; exclude?: string; label?: string; allowCredit?: boolean }) {
   const bal = M.balances()
   const list = M.accounts().filter((a) => a.id !== exclude && (allowCredit || a.type !== 'credit'))
   // Bring the picked account into view; it can sit past the edge when there are many.
@@ -72,7 +74,7 @@ export function AccountPick({ value, onChange, exclude, label = 'Account', allow
       <div className="chips chips-scroll" role="group" aria-label={label} ref={row}>
         {list.map((a) => (
           <button key={a.id} type="button" className={cx('acc-chip', value === a.id && 'on')} aria-pressed={value === a.id} onClick={() => onChange(a.id)}>
-            <AccIc a={a} size={15} /><span className="col"><b>{a.name}</b><span className="tnum">{M.rpc(bal[a.id] || 0)}</span></span>
+            <AccIc a={a} size={15} /><span className="col"><b>{a.name}</b><span className="tnum">{M.rpc(bal[a.id] || 0)}</span></span><Hap />
           </button>
         ))}
       </div>
@@ -84,37 +86,87 @@ export function CatPick({ kind, value, onChange }: { kind: 'expense' | 'income';
   const tops = M.catsOf(kind)
   const top = M.topCatId(value)
   const subs = top ? M.catsOf(kind, top) : []
+  const [open, setOpen] = useState(!value)
+  useEffect(() => { if (!value) setOpen(true) }, [value])
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <div className="catgrid" role="group" aria-label="Category">
+      {value && <button type="button" className="catline" aria-expanded={open} onClick={() => setOpen(!open)}><CatIc id={value} /><span className="grow">{M.catLabel(value)}</span><span className="linkbtn">{open ? tr('Close') : tr('Change')}</span><Hap /></button>}
+      {open && <div className="catgrid reveal" role="group" aria-label={tr('Category')}>
         {tops.map((c) => (
-          <button key={c.id} type="button" className={cx('cat-tile', top === c.id && 'on')} aria-pressed={top === c.id} onClick={() => onChange(c.id)}>
-            <CatIc id={c.id} /><span>{c.name}</span>
+          <button key={c.id} type="button" className={cx('cat-tile', top === c.id && 'on')} aria-pressed={top === c.id} onClick={() => { onChange(c.id); setOpen(false) }}>
+            <CatIc id={c.id} /><span>{M.catName(c)}</span><Hap />
           </button>
         ))}
-      </div>
+      </div>}
       {subs.length > 0 && (
-        <div className="chips chips-scroll" role="group" aria-label="Sub-category">
-          <button type="button" className={cx('chip', value === top && 'on')} onClick={() => onChange(top)}>Any</button>
-          {subs.map((s) => <button key={s.id} type="button" className={cx('chip', value === s.id && 'on')} onClick={() => onChange(s.id)}>{s.name}</button>)}
+        <div className="chips chips-scroll" role="group" aria-label={tr('Sub-category')}>
+          <button type="button" className={cx('chip', value === top && 'on')} onClick={() => onChange(top)}>{tr('Any')}<Hap /></button>
+          {subs.map((s) => <button key={s.id} type="button" className={cx('chip', value === s.id && 'on')} onClick={() => onChange(s.id)}>{M.catName(s)}<Hap /></button>)}
         </div>
       )}
     </div>
   )
 }
 
-export function TagEdit({ tags, onChange }: { tags: string[]; onChange: (t: string[]) => void }) {
+/** Tags in plain sight: tap a recent one, or add a new one. */
+export function TagRow({ tags, onChange, onType }: { tags: string[]; onChange: (t: string[]) => void; onType?: () => void }) {
   const [v, setV] = useState('')
-  const known = M.allTags().filter((t) => !tags.some((x) => x.toLowerCase() === t.key)).slice(0, 6)
-  const add = (s: string) => { const n = M.normTag(s); if (n && !tags.some((t) => t.toLowerCase() === n.toLowerCase())) onChange([...tags, n]); setV('') }
+  const [adding, setAdding] = useState(false)
+  const q = M.normTag(v).toLowerCase()
+  const has = (n: string) => tags.some((x) => x.toLowerCase() === n.toLowerCase())
+  const known = M.allTags().filter((x) => !has(x.name) && (!q || x.key.includes(q))).slice(0, 8)
+  const add = (raw: string) => { const n = M.normTag(raw); if (n && !has(n)) onChange([...tags, n]); setV('') }
   return (
-    <Field label="Tags" hint="For trips or events, like Bali trip or Lebaran" htmlFor="tag-in">
-      <div className="chips">
-        {tags.map((t) => <button key={t} type="button" className="chip on chip-x" onClick={() => onChange(tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`}>#{t} <X size={14} /></button>)}
-        <input id="tag-in" className="input tag-in" placeholder="Add tag" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(v) } }} onBlur={() => v && add(v)} />
+    <div className="chips chips-scroll tagrow" role="group" aria-label={tr('Tags')}>
+      {adding
+        ? <input id="tag-in" className="input tag-in" autoFocus placeholder={tr('Bali trip, Lebaran')} aria-label={tr('New tag')} value={v} onFocus={onType} onChange={(e) => setV(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(v); setAdding(false) } }} onBlur={() => { add(v); setAdding(false) }} enterKeyHint="done" autoComplete="off" />
+        : <button type="button" className="chip chip-add" onClick={() => setAdding(true)}><TagIc size={16} />{tr('Add tag')}<Hap /></button>}
+      {tags.map((x) => <button key={x} type="button" className="chip on chip-x" onClick={() => onChange(tags.filter((y) => y !== x))} aria-label={tr('Remove tag {0}', x)}>#{x} <X size={14} /><Hap /></button>)}
+      {known.map((x) => <button key={x.key} type="button" className="chip" onPointerDown={(e) => adding && e.preventDefault()} onClick={() => { add(x.name); setAdding(false) }}>#{x.name}<Hap /></button>)}
+    </div>
+  )
+}
+
+/** From and To as two cards with a swap button between them; tap a card to change it. */
+function TransferPair({ from, to, onFrom, onTo, onSwap, onPicking }: { onPicking: (v: boolean) => void; from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; onSwap: () => void }) {
+  const [side, setSide] = useState<'from' | 'to' | null>(to ? null : 'to')
+  useEffect(() => { onPicking(!!side) }, [side])
+  const bal = M.balances()
+  const card = (k: 'from' | 'to', label: string, id: string) => {
+    const a = M.account(id)
+    return (
+      <button type="button" className={cx('pair-c', side === k && 'on', !a && 'unset')} aria-expanded={side === k} aria-label={a ? `${label} ${a.name}` : label} onClick={() => setSide(side === k ? null : k)}>
+        <span className="pair-l">{label}</span>
+        <span className="pair-a">{a && <AccIc a={a} size={15} />}<span className="col"><b>{a ? a.name : tr('Choose')}</b>{a && <span className="tnum">{M.rpc(bal[a.id] || 0)}</span>}</span></span><Hap />
+      </button>
+    )
+  }
+  return (
+    <div className="stack" style={{ gap: 12 }}>
+      <div className="pair">
+        {card('from', tr('From'), from)}
+        <button type="button" className="pair-swap" aria-label={tr('Swap accounts')} disabled={!to} onClick={onSwap}><ArrowLeftRight size={20} /><Hap /></button>
+        {card('to', tr('To'), to)}
       </div>
-      {known.length > 0 && <div className="chips mt4">{known.map((t) => <button key={t.key} type="button" className="chip chip-sm" onClick={() => add(t.name)}>#{t.name}</button>)}</div>}
-    </Field>
+      {side && <div className="reveal" key={side}><AccountPick value={side === 'from' ? from : to} exclude={side === 'to' ? from : undefined} label={side === 'from' ? tr('Move money from') : tr('Move money to')} onChange={(v) => { side === 'from' ? onFrom(v) : onTo(v); setSide(side === 'from' && !to ? 'to' : null) }} /></div>}
+    </div>
+  )
+}
+
+/** Admin fee with the usual bank fees one tap away. */
+export function FeeField({ value, onChange, pad, active, onFocus }: { value: string; onChange: (v: string) => void; pad?: boolean; active?: boolean; onFocus?: () => void }) {
+  const n = M.parseAmount(value)
+  return (
+    <div className={cx('feebox', active && 'on')}>
+      <div className="row between">
+        <label className="field-label" htmlFor="fee">{tr('Admin fee')}</label>
+        <span className="feeamt tnum"><span aria-hidden>Rp</span><input id="fee" className="tnum" inputMode={pad ? 'none' : 'numeric'} readOnly={pad} placeholder="0" autoComplete="off" value={n || value ? fmtAmt(value) : ''} style={{ width: Math.max(1, fmtAmt(value).length) * 0.6 + 'em' }} onFocus={onFocus} onClick={onFocus} onChange={(e) => onAmt(e.target.value, onChange)} /></span>
+      </div>
+      <div className="chips" role="group" aria-label={tr('Usual fees')}>
+        {M.FEE_PRESETS.map((f) => <button key={f.v} type="button" className={cx('chip chip-sm', n === f.v && 'on')} aria-pressed={n === f.v} onClick={() => onChange(f.v ? String(f.v) : '')}>{tr(f.label)}<Hap /></button>)}
+      </div>
+    </div>
   )
 }
 
@@ -135,8 +187,9 @@ function TxSheet({ o }: { o: Opts }) {
   const [catId, setCat] = useState(e?.catId || r?.catId || o.catId || '')
   const [acc, setAcc] = useState(e?.accountId || r?.accountId || o.accountId || catAcc || firstAcc)
   const [to, setTo] = useState(e?.toAccountId || r?.toAccountId || o.toAccountId || '')
-  const [fee, setFee] = useState<number>(e?.fee ?? r?.fee ?? pref<number>('lastFee', 0))
-  const [feeOther, setFeeOther] = useState('')
+  const [fee, setFee] = useState(() => { const f = e ? e.fee || 0 : r?.fee ?? pref<number>('lastFee', 0); return f ? String(f) : '' })
+  const [choosing, setChoosing] = useState(false)
+  const [target, setTarget] = useState<'amt' | 'fee'>('amt') // which number the keypad types into
   const [date, setDate] = useState(e?.date || o.due?.date || o.date || today())
   const [time, setTime] = useState(e ? e.time || '' : nowTime())
   const [note, setNote] = useState(e?.note || (r ? r.name : o.note || ''))
@@ -161,15 +214,15 @@ function TxSheet({ o }: { o: Opts }) {
   }
   const pickAcc = (v: string) => { setAcc(v); setAccTouched(true) }
   const n = M.parseAmount(amt)
-  const feeV = feeOther ? M.parseAmount(feeOther) : fee
+  const feeV = M.parseAmount(fee)
   const noAcc = !live.length
-  const err = !n ? 'Enter an amount' : !acc ? 'Pick an account' : type === 'transfer' && !editKind && !to ? 'Pick where the money goes' : type === 'transfer' && !editKind && to === acc ? 'Pick two different accounts' : !editKind && type !== 'transfer' && !catId ? 'Pick a category' : ''
+  const err = !n ? tr('Enter an amount') : !acc ? tr('Pick an account') : type === 'transfer' && !editKind && !to ? tr('Pick where the money goes') : type === 'transfer' && !editKind && to === acc ? tr('Pick two different accounts') : !editKind && type !== 'transfer' && !catId ? tr('Pick a category') : ''
 
   const save = () => {
     if (err) { toast(err, undefined, 'error'); return }
     if (editKind) {
       M.saveTx({ ...e!, amount: editKind === 'adjust' ? sign * n : n, accountId: acc, date, time, note })
-      toast('Saved'); close(); return
+      toast(tr('Saved')); close(); return
     }
     const base: Partial<M.Tx> = { ...(e || {}), type, amount: n, accountId: acc, date, time, note: note.trim(), tags }
     if (type === 'transfer') { base.toAccountId = to; base.fee = feeV; delete base.catId } else { base.catId = catId; delete base.toAccountId; delete base.fee }
@@ -177,92 +230,93 @@ function TxSheet({ o }: { o: Opts }) {
       M.logRecur(r, o.due.date, n)
       const x = get<M.Tx>('mTx', M.recurTxId(r, o.due.date))!
       M.saveTx({ ...x, ...base, id: x.id, recurId: r.id })
-      toast(`${r.name || 'Payment'} logged`); close(); return
+      toast(tr('{0} logged', r.name || tr('Payment'))); close(); return
     }
     const x = M.saveTx(base)
     setPref('lastAcc', acc); if (type === 'transfer') setPref('lastFee', feeV)
     if (type !== 'transfer' && catId) setPref('accByCat', { ...byCat, [M.topCatId(catId)]: acc })
     if (repeat && !e) {
-      M.saveRecur({ name: note.trim() || (type === 'transfer' ? 'Transfer' : M.catShort(catId)), type, amount: n, fee: type === 'transfer' ? feeV : undefined, catId: type === 'transfer' ? undefined : catId, accountId: acc, toAccountId: type === 'transfer' ? to : undefined, freq: repeat, every: 1, start: date, done: date, auto: true, sub: M.topCatId(catId) === 'subscriptions' })
+      M.saveRecur({ name: note.trim() || (type === 'transfer' ? tr('Transfer') : M.catShort(catId)), type, amount: n, fee: type === 'transfer' ? feeV : undefined, catId: type === 'transfer' ? undefined : catId, accountId: acc, toAccountId: type === 'transfer' ? to : undefined, freq: repeat, every: 1, start: date, done: date, auto: true, sub: M.topCatId(catId) === 'subscriptions' })
     }
-    toast(e ? 'Saved' : type === 'expense' ? `Spent ${M.rp(n, { show: true })}` : type === 'income' ? `Added ${M.rp(n, { show: true })}` : 'Transfer saved', e ? undefined : { label: 'Undo', run: () => M.deleteTx(x.id) })
+    toast(e ? tr('Saved') : type === 'expense' ? tr('Spent {0}', M.rp(n, { show: true })) : type === 'income' ? tr('Added {0}', M.rp(n, { show: true })) : tr('Transfer saved'), e ? undefined : { label: tr('Undo'), run: () => M.deleteTx(x.id) })
     close()
   }
   const del = async () => {
     if (!e) return
-    if (await ask({ title: 'Delete this transaction?', body: `${M.rp(e.amount, { show: true })} on ${fmtDay(e.date)}. Balances update right away.`, confirm: 'Delete', danger: true }) !== 'confirm') return
+    if (await ask({ title: tr('Delete this transaction?'), body: tr('{0} on {1}. Balances update right away.', M.rp(e.amount, { show: true }), fmtDay(e.date)), confirm: tr('Delete'), danger: true }) !== 'confirm') return
     M.deleteTx(e.id)
-    toast('Deleted', { label: 'Undo', run: () => M.saveTx(e) })
+    toast(tr('Deleted'), { label: tr('Undo'), run: () => M.saveTx(e) })
     close()
   }
-  const title = editKind === 'adjust' ? 'Balance adjustment' : editKind === 'debt' ? 'Debt entry' : r ? `Pay ${r.name}` : e ? 'Edit transaction' : 'New transaction'
+  const title = editKind === 'adjust' ? tr('Balance adjustment') : editKind === 'debt' ? tr('Debt entry') : r ? tr('Pay {0}', r.name) : e ? tr('Edit transaction') : tr('New transaction')
 
   const isCat = !editKind && type !== 'transfer'
   const top = M.topCatId(catId)
   const subs = isCat && top ? M.catsOf(type as 'expense' | 'income', top) : []
-  const label = editKind ? title : type === 'transfer' ? 'Transfer' : catId ? M.catLabel(catId) : 'Pick a category'
+  const label = editKind ? title : type === 'transfer' ? tr('Amount') : catId ? M.catLabel(catId) : tr('Pick a category')
   const otherDay = date !== today() && date !== addDays(today(), -1)
-  const cta = noAcc ? 'Add an account' : err ? (err === 'Enter an amount' ? 'Type an amount' : err) : e ? 'Save changes' : `${type === 'transfer' ? 'Transfer' : 'Save'} ${M.rp(n, { show: true })}`
+  const cta = noAcc ? tr('Add an account') : !n ? tr('Type an amount') : err ? err : e ? tr('Save changes') : `${type === 'transfer' ? tr('Transfer') : tr('Save')} ${M.rp(n, { show: true })}`
   const typing = () => setKeys(false)
+  const keysTo = (x: 'amt' | 'fee') => { setTarget(x); if (pad) setKeys(true) }
+  const moving = type === 'transfer' && !editKind
+  // On a short screen the number keys wait until both accounts are chosen, so the amount stays in view.
+  const showKeys = keys && !noAcc && !(moving && choosing && window.innerHeight < 780)
 
   return (
     <Sheet open onClose={close} title={title} footer={
       <div className="stack txfoot">
-        {keys && !noAcc && <Keypad value={amt} onChange={setAmt} />}
+        {showKeys && <Keypad value={moving && target === 'fee' ? fee : amt} onChange={moving && target === 'fee' ? setFee : setAmt} />}
         <div className="row gap8">
-          {e && <Button variant="ghost" icon={<Trash2 size={20} />} onClick={del} aria-label="Delete transaction" />}
+          {e && <Button variant="ghost" icon={<Trash2 size={20} />} onClick={del} aria-label={tr('Delete transaction')} />}
           <Button variant="primary" size="lg" block className={cx(!noAcc && err && 'btn-wait')} onClick={() => { if (noAcc) { close(); go('accounts', { new: '1' }) } else save() }}>{cta}</Button>
         </div>
       </div>
     }>
-      {noAcc ? <p className="muted">Money needs somewhere to come from. Add your first account, like Daily Life or Cash, then log this.</p> : <>
-        {!editKind && !r && <Segmented label="Type" value={type} onChange={setType} options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }, { value: 'transfer', label: 'Transfer' }]} />}
-        {editKind === 'adjust' && <Segmented label="Direction" value={sign} onChange={setSign} options={[{ value: 1, label: 'Added' }, { value: -1, label: 'Removed' }]} />}
-        <div className="txmain">
+      {noAcc ? <p className="muted">{tr('Money needs somewhere to come from. Add your first account, like Daily Life or Cash, then log this.')}</p> : <>
+        {!editKind && !r && <Segmented label={tr('Type')} value={type} onChange={setType} options={[{ value: 'expense', label: tr('Expense') }, { value: 'income', label: tr('Income') }, { value: 'transfer', label: tr('Transfer') }]} />}
+        {editKind === 'adjust' && <Segmented label={tr('Direction')} value={sign} onChange={setSign} options={[{ value: 1, label: tr('Added') }, { value: -1, label: tr('Removed') }]} />}
+        {moving && (live.length > 1
+          ? <TransferPair from={acc} to={to} onFrom={(v) => { if (v === to) setTo(acc); pickAcc(v) }} onTo={setTo} onSwap={() => { setAcc(to); setTo(acc); setAccTouched(true) }} onPicking={setChoosing} />
+          : <p className="small muted">{tr('A transfer needs a second account. Add one in Accounts.')}</p>)}
+        <div className={cx('txmain', moving && target === 'amt' && keys && 'aim')}>
           <span className="ctile-ic" aria-hidden>{isCat && catId ? <CatArt id={catId} size={36} /> : <Glyph icon={isCat ? 'edit' : 'transfer'} size={34} />}</span>
           <div className="grow">
             {isCat ? <button type="button" className="txcat" aria-expanded={picking} onClick={() => setPicking(!picking)}>{label} <ChevronDown size={17} className={cx('acc-chev', picking && 'up')} /></button> : <span className="txcat">{label}</span>}
-            <AmountInput value={amt} onChange={setAmt} autoFocus={!e} pad={pad} onFocus={() => pad && setKeys(true)} onEnter={save} />
+            <AmountInput value={amt} onChange={setAmt} autoFocus={!e} pad={pad} onFocus={() => keysTo('amt')} onEnter={save} />
           </div>
         </div>
         {isCat && picking && (
-          <div className="catgrid" role="group" aria-label="Category">
+          <div className="catgrid reveal" role="group" aria-label={tr('Category')}>
             {M.catsOf(type as 'expense' | 'income').map((c) => (
-              <button key={c.id} type="button" className={cx('cat-tile', top === c.id && 'on')} aria-pressed={top === c.id} onClick={() => { pickCat(c.id); setPicking(false) }}><CatIc id={c.id} /><span>{c.name}</span></button>
+              <button key={c.id} type="button" className={cx('cat-tile', top === c.id && 'on')} aria-pressed={top === c.id} onClick={() => { pickCat(c.id); setPicking(false) }}><CatIc id={c.id} /><span>{M.catName(c)}</span><Hap /></button>
             ))}
           </div>
         )}
         {isCat && !picking && subs.length > 0 && (
-          <div className="chips chips-scroll" role="group" aria-label="Sub-category">
-            {subs.map((x) => <button key={x.id} type="button" aria-pressed={catId === x.id} className={cx('chip', catId === x.id && 'on')} onClick={() => pickCat(catId === x.id ? top : x.id)}>{x.name}</button>)}
+          <div className="chips chips-scroll" role="group" aria-label={tr('Sub-category')}>
+            {subs.map((x) => <button key={x.id} type="button" aria-pressed={catId === x.id} className={cx('chip', catId === x.id && 'on')} onClick={() => pickCat(catId === x.id ? top : x.id)}>{M.catName(x)}<Hap /></button>)}
           </div>
         )}
-        <AccountPick value={acc} onChange={(v) => { if (type === 'transfer' && v === to) setTo(acc); pickAcc(v) }} label={type === 'transfer' && !editKind ? 'From' : type === 'income' ? 'Goes into' : 'Paid from'} />
-        {type === 'transfer' && !editKind && <>
-          {live.length > 1 ? <AccountPick value={to} onChange={setTo} label="To" exclude={acc} /> : <p className="small muted">A transfer needs a second account. Add one in Accounts.</p>}
-          <Field label="Admin fee" hint={feeV ? 'Counts as spending under Admin fees' : undefined}>
-            <div className="chips">
-              {M.FEE_PRESETS.map((f) => <button key={f.v} type="button" className={cx('chip', !feeOther && fee === f.v && 'on')} aria-pressed={!feeOther && fee === f.v} onClick={() => { setFee(f.v); setFeeOther('') }}>{f.label}</button>)}
-              <input className="input tag-in tnum" inputMode="numeric" placeholder="Other" value={fmtAmt(feeOther)} onFocus={typing} onChange={(ev) => onAmt(ev.target.value, setFeeOther)} aria-label="Other fee" />
-            </div>
-          </Field>
-        </>}
+        {moving ? <div className="stack" style={{ gap: 6 }}>
+          <FeeField value={fee} onChange={setFee} pad={pad} active={keys && target === 'fee'} onFocus={() => keysTo('fee')} />
+          {feeV > 0 && n > 0 && <p className="small muted tnum reveal">{tr('{0} leaves {1}, fee included', M.rp(n + feeV, { show: true }), M.accName(acc))}</p>}
+        </div> : <AccountPick value={acc} onChange={pickAcc} label={type === 'income' ? tr('Goes into') : tr('Paid from')} />}
+        {!editKind && <TagRow tags={tags} onChange={setTags} onType={typing} />}
         <div className="chips">
-          {[today(), addDays(today(), -1)].map((d, i) => <button key={d} type="button" className={cx('chip', date === d && 'on')} aria-pressed={date === d} onClick={() => setDate(d)}>{i ? 'Yesterday' : 'Today'}</button>)}
+          {[today(), addDays(today(), -1)].map((d, i) => <button key={d} type="button" className={cx('chip', date === d && 'on')} aria-pressed={date === d} onClick={() => setDate(d)}>{i ? tr('Yesterday') : tr('Today')}<Hap /></button>)}
           {otherDay && <button type="button" className="chip on" aria-pressed onClick={() => { setMore(true); typing() }}>{fmtDay(date)}</button>}
-          <button type="button" className={cx('chip chip-more', more && 'open')} aria-expanded={more} onClick={() => { setMore(!more); setKeys(pad && more) }}>{more ? 'Less' : note || tags.length ? 'Details added' : 'Date, note, more'} <ChevronDown size={16} className={cx('acc-chev', more && 'up')} /></button>
+          <button type="button" className={cx('chip chip-more', more && 'open')} aria-expanded={more} onClick={() => { setMore(!more); setKeys(pad && more) }}>{more ? tr('Less') : note ? tr('Details added') : tr('Date, note, more')} <ChevronDown size={16} className={cx('acc-chev', more && 'up')} /></button>
         </div>
-        {more && <div className="stack txmore" onFocus={(ev) => { if ((ev.target as HTMLElement).tagName === 'INPUT') typing() }}>
+        {more && <div className="stack txmore reveal" onFocus={(ev) => { if ((ev.target as HTMLElement).tagName === 'INPUT') typing() }}>
           <div className="grid2">
-            <DateField label="Date" value={date} onChange={(v) => setDate(v || today())} />
-            <TimeField label="Time" value={time} onChange={setTime} />
+            <DateField label={tr('Date')} value={date} onChange={(v) => setDate(v || today())} />
+            <TimeField label={tr('Time')} value={time} onChange={setTime} />
           </div>
-          <Field label="Note" htmlFor="tx-note"><input id="tx-note" className="input" value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="Padang near office" /></Field>
-          {!editKind && <TagEdit tags={tags} onChange={setTags} />}
+          <Field label={tr('Note')} htmlFor="tx-note"><input id="tx-note" className="input" value={note} onChange={(ev) => setNote(ev.target.value)} placeholder={tr('Padang near office')} /></Field>
           {!e && !r && (
-            <Field label="Repeat" hint={repeat ? 'Logged automatically on each date. Change it later in Budget, Recurring.' : undefined}>
+            <Field label={tr('Repeat')} hint={repeat ? tr('Logged automatically on each date. Change it later in Budget, Recurring.') : undefined}>
               <div className="chips">
-                {([['', 'Once'], ['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']] as const).map(([v, l]) => <button key={v} type="button" className={cx('chip', repeat === v && 'on')} aria-pressed={repeat === v} onClick={() => setRepeat(v as any)}>{v && <Repeat size={13} style={{ marginRight: 5, verticalAlign: -2 }} />}{l}</button>)}
+                {([['', 'Once'], ['week', 'Weekly'], ['month', 'Monthly'], ['year', 'Yearly']] as const).map(([v, l]) => <button key={v} type="button" className={cx('chip', repeat === v && 'on')} aria-pressed={repeat === v} onClick={() => setRepeat(v as any)}>{v && <Repeat size={13} style={{ marginRight: 5, verticalAlign: -2 }} />}{tr(l)}<Hap /></button>)}
               </div>
             </Field>
           )}

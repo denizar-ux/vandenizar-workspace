@@ -57,9 +57,14 @@ async function runForUser(userId: string) {
   const { error: claimed } = await sb.from('push_sent').insert({ user_id: userId, key: `m:eve:${now.date}` });
   if (claimed) return 0; // already sent today
   const n = count || 0;
-  return await sendTo(userId, n
-    ? { title: 'Anything else today?', body: `${n} ${n === 1 ? 'expense' : 'expenses'} logged so far. Tap to add the rest.`, tag: 'vz-money-eve' }
-    : { title: 'What did you spend today?', body: 'Nothing logged yet. Tap a category and type the amount.', tag: 'vz-money-eve' });
+  const id = meta?.data?.lang === 'id';
+  return await sendTo(userId, {
+    tag: 'vz-money-eve',
+    title: n ? (id ? 'Ada lagi hari ini?' : 'Anything else today?') : id ? 'Hari ini keluar apa aja?' : 'What did you spend today?',
+    body: n
+      ? (id ? `${n} pengeluaran sudah tercatat. Tap untuk tambah sisanya.` : `${n} ${n === 1 ? 'expense' : 'expenses'} logged so far. Tap to add the rest.`)
+      : id ? 'Belum ada yang dicatat. Tap kategori, ketik nominalnya.' : 'Nothing logged yet. Tap a category and type the amount.',
+  });
 }
 
 Deno.serve(async (req) => {
@@ -80,7 +85,9 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: u } = await sb.auth.getUser(jwt);
     if (!u?.user) return json({ error: 'Sign in first.' }, 401);
-    const sent = await sendTo(u.user.id, { title: 'Reminders are on', body: 'Each evening this asks what you spent. Tap it to open your categories.', tag: 'vz-money-test' });
+    const { data: meta } = await sb.from('money_records').select('data').eq('user_id', u.user.id).eq('coll', 'meta').eq('id', 'money').eq('deleted', false).maybeSingle();
+    const id = meta?.data?.lang === 'id';
+    const sent = await sendTo(u.user.id, { title: id ? 'Pengingat aktif' : 'Reminders are on', body: id ? 'Tiap malam notif ini nanya keluar apa aja. Tap untuk buka kategori.' : 'Each evening this asks what you spent. Tap it to open your categories.', tag: 'vz-money-test' });
     return json({ ok: true, sent });
   } catch (e) {
     console.error((e as Error).message);

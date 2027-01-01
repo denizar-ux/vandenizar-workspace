@@ -3,6 +3,7 @@ import * as M from '../lib/money'
 import { Sheet, Button, toast } from './kit'
 import { AmountInput } from './TxSheet'
 import { AccIc } from './icons'
+import { tr } from '../lib/i18n'
 
 // ---------- open/close bus ----------
 let isOpen = false
@@ -34,21 +35,21 @@ function BalancesSheet() {
       if (v == null || v === '') continue
       if (M.setBalance(a.id, M.parseAmount(v), 'Starting balance')) n++
     }
-    toast(n ? `Updated ${n} account${n > 1 ? 's' : ''}` : 'Nothing changed')
+    toast(n ? tr('Updated {0} account{1}', n, n > 1 ? 's' : '') : tr('Nothing changed'))
     close()
   }
   return (
-    <Sheet open onClose={close} title="Set balances" footer={<Button variant="primary" size="lg" block onClick={save}>Save balances</Button>}>
-      <p className="small muted">Type what each account holds right now. Leave one empty to skip it. The difference is saved as an adjustment, not income or spending.</p>
+    <Sheet open onClose={close} title={tr('Set balances')} footer={<Button variant="primary" size="lg" block onClick={save}>{tr('Save balances')}</Button>}>
+      <p className="small muted">{tr('Type what each account holds right now. Leave one empty to skip it. The difference is saved as an adjustment, not income or spending.')}</p>
       <div className="stack" style={{ gap: 14 }}>
-        {list.map((a, i) => (
+        {list.map((a) => (
           <div key={a.id} className="bal-row">
             <div className="row gap8">
               <AccIc a={a} size={15} />
               <span className="grow"><b>{a.name}</b></span>
-              <span className="small muted tnum">now {M.rp(bal[a.id] || 0, { show: true })}</span>
+              <span className="small muted tnum">{tr('now {0}', M.rp(bal[a.id] || 0, { show: true }))}</span>
             </div>
-            <AmountInput id={'bal-' + a.id} value={vals[a.id] || ''} onChange={(v) => setVals((s) => ({ ...s, [a.id]: v }))} autoFocus={i === 0} />
+            <AmountInput id={'bal-' + a.id} value={vals[a.id] || ''} onChange={(v) => setVals((s) => ({ ...s, [a.id]: v }))} />
           </div>
         ))}
       </div>

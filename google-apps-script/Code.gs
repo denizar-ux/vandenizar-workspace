@@ -1,5 +1,6 @@
 // Vandenizar → Google Drive. Runs in your Google account as a web app.
-// Saves monthly review PDFs to: My Drive / Daily Review / <year> / <month> / <file>.pdf
+// - Saves monthly review PDFs to: My Drive / Daily Review / <year> / <month> / <file>.pdf
+// - Emails the daily Vandenizar Money backup to yourself
 const TOKEN = 'PASTE_TOKEN';
 
 function doPost(e) {
@@ -15,6 +16,12 @@ function doPost(e) {
     const blob = Utilities.newBlob(Utilities.base64Decode(body.data), 'application/pdf', body.name);
     const file = target.createFile(blob);
     return out({ ok: true, id: file.getId(), url: file.getUrl() });
+  }
+  if (body.action === 'backup') {
+    const me = Session.getEffectiveUser().getEmail(); // only ever to your own address
+    const files = (body.files || []).map(function (f) { return Utilities.newBlob(Utilities.base64Decode(f.data), f.type, f.name); });
+    MailApp.sendEmail({ to: me, subject: body.subject, body: body.text, name: 'Vandenizar Money', attachments: files });
+    return out({ ok: true, email: me });
   }
   return out({ ok: false, error: 'Unknown action' });
 }

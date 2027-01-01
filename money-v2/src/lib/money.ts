@@ -1,6 +1,7 @@
 // Money model: accounts, transactions, categories (with sub-categories), budgets (weekly / monthly / custom),
 // recurring transactions and subscriptions, debts, tags. Whole rupiah. Dates are WIB 'YYYY-MM-DD'.
 import { get, all, put, patch, remove, uid, ver } from './store'
+import { tr } from './i18n'
 import { today, addDays, diffDays, daysInMonth, startOfWeek, addMonths, shiftYm, monthEnd, nowTime } from './date'
 
 // ---------- types ----------
@@ -98,8 +99,12 @@ export const topCatId = (id?: string) => { const c = cat(id); return c && c.pare
 export const parentOf = (c?: Cat) => (c && c.parentId ? cat(c.parentId) || c : c)
 export const catTone = (id?: string) => tone(parentOf(cat(id))?.tone)
 export const catIcon = (id?: string) => cat(id)?.icon || parentOf(cat(id))?.icon || 'tag'
-export const catLabel = (id?: string) => { const c = cat(id); if (!c) return 'Other'; const p = c.parentId ? cat(c.parentId) : null; return p ? `${p.name} · ${c.name}` : c.name }
-export const catShort = (id?: string) => cat(id)?.name || 'Other'
+/** Built-in names follow the language; a name you typed yourself stays as typed. */
+export const catName = (c?: Cat) => (!c ? tr('Other') : DEF_MAP[c.id]?.name === c.name ? tr(c.name) : c.name)
+export const catLabel = (id?: string) => { const c = cat(id); const p = c?.parentId ? cat(c.parentId) : null; return p ? `${catName(p)} · ${catName(c)}` : catName(c) }
+export const catShort = (id?: string) => catName(cat(id))
+/** Names as stored, whatever the language, for exports. */
+const catRaw = (id?: string) => { const c = cat(id); if (!c) return 'Other'; const p = c.parentId ? cat(c.parentId) : null; return p ? `${p.name} · ${c.name}` : c.name }
 export function saveCat(c: Partial<Cat> & { kind: Cat['kind'] }) {
   return put(C.cat, { icon: 'tag', tone: 'grey', parentId: '', order: Object.keys(catMap()).length * 10 + 500, name: 'New category', ...c, id: c.id || 'c' + uid() } as any)
 }
@@ -107,7 +112,7 @@ export function saveCat(c: Partial<Cat> & { kind: Cat['kind'] }) {
 export const hideCat = (id: string) => { const c = cat(id); if (c) put(C.cat, { ...c, hidden: true }) }
 
 // ---------- settings ----------
-export interface Settings { name: string; allowanceAcc: string; activeTag: string; totalBudget?: number; remindTime: string }
+export interface Settings { name: string; allowanceAcc: string; activeTag: string; totalBudget?: number; remindTime: string; lang?: 'en' | 'id'; backup?: boolean }
 export const settings = (): Settings => ({ name: 'Denizar', allowanceAcc: '', activeTag: '', remindTime: '21:00', ...(get('meta', 'money') || {}) })
 export const setSettings = (ch: Partial<Settings>) => put('meta', { ...(get('meta', 'money') || {}), ...ch, id: 'money' })
 
@@ -212,8 +217,10 @@ export function budgetState(b: Budget, ref = today()) {
   const status: 'over' | 'warn' | 'ok' = left < 0 ? 'over' : pct > pace + 0.1 && pct > 0.5 ? 'warn' : 'ok'
   return { r, spent, left, pct, pace, days, daysLeft, perDay: daysLeft && left > 0 ? Math.floor(left / daysLeft) : 0, status, active: inRange(t0, r) || b.period !== 'custom' }
 }
-export const budgetName = (b: Budget) => b.name || (b.catId ? catLabel(b.catId) : 'All spending')
+export const budgetName = (b: Budget) => b.name || (b.catId ? catLabel(b.catId) : tr('All spending'))
 export const PERIOD_LABEL: Record<Period, string> = { week: 'Weekly', month: 'Monthly', custom: 'Custom' }
+export const periodLabel = (p: Period) => tr(PERIOD_LABEL[p])
+export const accType = (id: AccType, plural = false) => { const x = ACC_TYPES.find((y) => y.id === id); return x ? tr(plural ? x.plural : x.label) : '' }
 export function saveBudget(b: Partial<Budget>) { return put(C.bud, { catId: '', amount: 0, period: 'month', ...b, id: b.id || uid() }) }
 /** v1 kept monthly limits on categories; turn them into budgets once. */
 export function migrateV1() {
@@ -225,7 +232,8 @@ export function migrateV1() {
 
 // ---------- recurring ----------
 export const FREQ_LABEL: Record<Freq, [string, string]> = { day: ['day', 'days'], week: ['week', 'weeks'], month: ['month', 'months'], year: ['year', 'years'] }
-export const freqText = (r: Pick<Recur, 'freq' | 'every'>) => r.every > 1 ? `Every ${r.every} ${FREQ_LABEL[r.freq][1]}` : ({ day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' } as const)[r.freq]
+export const freqText = (r: Pick<Recur, 'freq' | 'every'>) => r.every > 1 ? tr('Every {0} {1}', r.every, tr(FREQ_LABEL[r.freq][1])) : freqName(r.freq)
+export const freqName = (f: Freq) => tr(({ day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' } as const)[f])
 /** n-th occurrence after start (0 = start). */
 function nth(r: Recur, n: number) {
   const e = Math.max(1, r.every || 1)
@@ -375,6 +383,32 @@ export const tagIndex = memo(() => {
   return m
 })
 export const allTags = () => Object.values(tagIndex()).sort((a, b) => b.last.localeCompare(a.last) || b.count - a.count)
+/** Spending per tag inside a period (all time without one), biggest first. */
+export function tagTotals(r?: Range) {
+  const m: Record<string, { key: string; name: string; count: number; out: number; in: number; first: string; last: string }> = {}
+  for (const x of txs()) {
+    if (r && !inRange(x.date, r)) continue
+    for (const tg of txTags(x)) {
+      const k = tagKey(tg); if (!k) continue
+      const v = m[k] || (m[k] = { key: k, name: tagIndex()[k]?.name || normTag(tg), count: 0, out: 0, in: 0, first: x.date, last: x.date })
+      v.count++; v.out += spendOf(x); if (x.type === 'income') v.in += x.amount
+      if (x.date < v.first) v.first = x.date
+      if (x.date > v.last) v.last = x.date
+    }
+  }
+  return Object.values(m).sort((a, b) => b.out - a.out || b.last.localeCompare(a.last))
+}
+/** Rename a tag on every entry; an empty name takes the tag off. Returns what the entries were, for Undo. */
+export function renameTag(from: string, to: string) {
+  const n = normTag(to), k = tagKey(from)
+  const old = txs().filter((x) => hasTag(x, from))
+  for (const x of old) {
+    const rest = txTags(x).filter((t0) => tagKey(t0) !== k && tagKey(t0) !== tagKey(n))
+    put(C.tx, { ...x, tags: n ? [...rest, n] : rest })
+  }
+  if (tagKey(settings().activeTag) === k) setSettings({ activeTag: n })
+  return old
+}
 export const hasTag = (x: Tx, name: string) => txTags(x).some((t) => tagKey(t) === tagKey(name))
 
 // ---------- mutations ----------
@@ -393,7 +427,7 @@ const csvCell = (v: any) => { const s = String(v ?? ''); return /[",\n;]/.test(s
 export function toCsv() {
   const rows = [['Date', 'Time', 'Type', 'Amount', 'Admin fee', 'Category', 'Account', 'To account', 'Note', 'Tags']]
   const J: Record<string, string> = { expense: 'Expense', income: 'Income', transfer: 'Transfer', adjust: 'Adjustment', debt: 'Debt' }
-  for (const x of [...txSorted()].reverse()) rows.push([x.date, x.time || '', J[x.type] || x.type, String(x.amount), String(x.fee || 0), x.type === 'expense' || x.type === 'income' ? catLabel(x.catId) : '', accName(x.accountId), x.toAccountId ? accName(x.toAccountId) : '', x.note || '', txTags(x).join('; ')])
+  for (const x of [...txSorted()].reverse()) rows.push([x.date, x.time || '', J[x.type] || x.type, String(x.amount), String(x.fee || 0), x.type === 'expense' || x.type === 'income' ? catRaw(x.catId) : '', accName(x.accountId), x.toAccountId ? accName(x.toAccountId) : '', x.note || '', txTags(x).join('; ')])
   return rows.map((r) => r.map(csvCell).join(',')).join('\n')
 }
 export function parseCsv(text: string): string[][] {
@@ -422,13 +456,13 @@ function normDate(s: string): string {
 /** Reads this app's export or any sheet with Date + Amount columns (Category, Account, Note, Type optional). */
 export function readImport(text: string, fallbackAcc: string) {
   const rows = parseCsv(text)
-  if (rows.length < 2) return { items: [] as Tx[], skipped: 0, error: 'The file has no rows.' }
+  if (rows.length < 2) return { items: [] as Tx[], skipped: 0, error: tr('The file has no rows.') }
   const h = rows[0].map((x) => x.trim().toLowerCase())
   const col = (...names: string[]) => h.findIndex((x) => names.some((n) => x === n || x.includes(n)))
   const iDate = col('date', 'tanggal'), iAmt = col('amount', 'jumlah', 'nominal'), iType = col('type', 'tipe', 'jenis'), iCat = col('category', 'kategori'), iAcc = col('account', 'akun', 'rekening'), iTo = col('to account'), iNote = col('note', 'catatan', 'description', 'memo'), iFee = col('admin fee', 'fee'), iTags = col('tags', 'tag'), iTime = col('time', 'jam')
-  if (iDate < 0 || iAmt < 0) return { items: [], skipped: 0, error: 'Need at least a Date and an Amount column.' }
+  if (iDate < 0 || iAmt < 0) return { items: [], skipped: 0, error: tr('Need at least a Date and an Amount column.') }
   const byLabel: Record<string, string> = {}
-  for (const c of Object.values(catMap())) { byLabel[catLabel(c.id).toLowerCase()] = c.id; byLabel[c.name.toLowerCase()] ||= c.id }
+  for (const c of Object.values(catMap())) { byLabel[catLabel(c.id).toLowerCase()] = c.id; byLabel[catRaw(c.id).toLowerCase()] ||= c.id; byLabel[c.name.toLowerCase()] ||= c.id; byLabel[catName(c).toLowerCase()] ||= c.id }
   const accBy: Record<string, string> = {}
   for (const a of allAccounts()) accBy[a.name.toLowerCase()] = a.id
   const items: Tx[] = []
@@ -452,6 +486,33 @@ export function readImport(text: string, fallbackAcc: string) {
   return { items, skipped, error: '' }
 }
 export function importTxs(items: Tx[]) { for (const x of items) put(C.tx, x) }
+
+/** Deletes the money, keeps the setup: transactions, debts and starting balances go; accounts, categories, budgets and recurring items stay.
+ *  Returns a function that puts it all back. */
+export function resetAmounts() {
+  const tx = [...txs()], db = [...debts()], acc = allAccounts().filter((a) => a.initial)
+  for (const x of tx) remove(C.tx, x.id)
+  for (const d of db) remove(C.debt, d.id)
+  for (const a of acc) put(C.acc, { ...a, initial: 0 })
+  return () => { for (const x of tx) put(C.tx, x); for (const d of db) put(C.debt, d); for (const a of acc) put(C.acc, a) }
+}
+
+// ---------- full backup file ----------
+const BACKUP_COLLS = [...Object.values(C), 'meta'] as const
+export function toBackup() {
+  return JSON.stringify({ app: 'vandenizar-money', version: 1, at: new Date().toISOString(), data: Object.fromEntries(BACKUP_COLLS.map((c) => [c, all(c as any)])) })
+}
+/** Reads a backup file. Nothing is written until `apply` runs: it adds what is missing and puts changed records back. */
+export function readBackup(text: string): { count: number; tx: number; accounts: number; apply: () => void } | null {
+  try {
+    const b = JSON.parse(text)
+    if (b?.app !== 'vandenizar-money' || !b.data) return null
+    const rows: [string, any][] = []
+    for (const c of BACKUP_COLLS) for (const r of Array.isArray(b.data[c]) ? b.data[c] : []) if (r && typeof r.id === 'string') rows.push([c, r])
+    const n = (c: string) => rows.filter((r) => r[0] === c).length
+    return { count: rows.length, tx: n(C.tx), accounts: n(C.acc), apply: () => { for (const [c, r] of rows) put(c as any, r) } }
+  } catch { return null }
+}
 
 export function resetAll() {
   for (const c of Object.values(C)) for (const r of all<any>(c)) remove(c, r.id)

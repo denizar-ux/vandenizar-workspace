@@ -2,6 +2,10 @@
 // a bare #token in the link (#history, #budget, #stats, #accounts, #expense, #income, #transfer) picks the start view.
 import { useSyncExternalStore } from 'react'
 
+let navs = 0
+/** Counts page changes, so a closing form knows whether to restore the scroll position. */
+export const navCount = () => navs
+
 export type View = 'home' | 'history' | 'budget' | 'stats' | 'accounts' | 'settings'
 export interface Route { view: View; q: Record<string, string> }
 const VIEWS: View[] = ['home', 'history', 'budget', 'stats', 'accounts', 'settings']
@@ -11,7 +15,7 @@ export const startAction = ['expense', 'income', 'transfer'].includes(hashTok) ?
 let cur: Route = { view: (VIEWS as string[]).includes(hashTok) ? (hashTok as View) : 'home', q: {} }
 const ls = new Set<() => void>()
 export function go(view: View, q: Record<string, string> = {}) {
-  cur = { view, q }
+  cur = { view, q }; navs++
   ls.forEach((l) => l())
   try { window.scrollTo({ top: 0 }) } catch { /* */ }
 }

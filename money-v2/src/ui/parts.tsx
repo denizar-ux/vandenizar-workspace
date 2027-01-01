@@ -6,12 +6,15 @@ import { fmtDay, relDay } from '../lib/date'
 import { openTx } from './TxSheet'
 import { CatIc, AccIc } from './icons'
 import { cx } from './kit'
+import { tr } from '../lib/i18n'
 
+/** Notes the app writes itself. */
+const OWN_NOTES = ['Starting balance', 'Value update', 'Balance adjustment', 'Transfer']
 export function txTitle(x: M.Tx) {
-  if (x.note) return x.note
+  if (x.note) return OWN_NOTES.includes(x.note) ? tr(x.note) : x.note
   if (x.type === 'transfer') return `${M.accName(x.accountId)} → ${M.accName(x.toAccountId)}`
-  if (x.type === 'adjust') return 'Balance adjustment'
-  if (x.type === 'debt') { const d = get<M.Debt>('mDebts', x.debtId); return d ? `${({ lend: 'Lent to', borrow: 'Borrowed from', repay: 'Paid back', collect: 'Got back from' } as any)[x.action!]} ${d.person}` : 'Debt' }
+  if (x.type === 'adjust') return tr('Balance adjustment')
+  if (x.type === 'debt') { const d = get<M.Debt>('mDebts', x.debtId); return d ? `${({ lend: tr('Lent to'), borrow: tr('Borrowed from'), repay: tr('Paid back'), collect: tr('Got back from') } as any)[x.action!]} ${d.person}` : tr('Debt') }
   return M.catShort(x.catId)
 }
 
@@ -29,11 +32,11 @@ export function TxRow({ x, showDate }: { x: M.Tx; showDate?: boolean }) {
       {Ic ? <span className="ic bg-grey"><Ic size={18} /></span> : <CatIc id={x.catId} />}
       <span className="li-main">
         <span className="li-title">{txTitle(x)}</span>
-        <span className="li-sub">{sub}{x.recurId && <Repeat size={12} style={{ marginLeft: 6, verticalAlign: -1 }} aria-label="Recurring" />}{M.txTags(x).map((t) => <span key={t} className="tagmini">#{t}</span>)}</span>
+        <span className="li-sub">{sub}{x.recurId && <Repeat size={12} style={{ marginLeft: 6, verticalAlign: -1 }} aria-label={tr('Recurring')} />}{M.txTags(x).map((t) => <span key={t} className="tagmini">#{t}</span>)}</span>
       </span>
       <span className="tx-amt">
         <span className={cx('tnum', sign > 0 && 'pos', sign === 0 && 'muted')}>{sign > 0 ? '+' : sign < 0 ? '−' : ''}{M.rp(Math.abs(x.amount))}</span>
-        {x.type === 'transfer' && !!x.fee && <span className="xs muted tnum">fee {M.rp(x.fee)}</span>}
+        {x.type === 'transfer' && !!x.fee && <span className="xs muted tnum">{tr('fee {0}', M.rp(x.fee))}</span>}
       </span>
     </button>
   )
@@ -93,7 +96,7 @@ export function Columns({ cols, onPick, sel }: { cols: { key: string; label: str
   return (
     <div className="cols" style={{ gridTemplateColumns: `repeat(${cols.length}, minmax(0, 1fr))` }}>
       {cols.map((c) => (
-        <button key={c.key} type="button" className={cx('col-b', c.hi && 'hi', sel === c.key && 'sel')} onClick={() => onPick?.(c.key)} aria-label={`${c.label}: spent ${M.rp(c.out)}${showInc ? `, income ${M.rp(c.inc || 0)}` : ''}`} disabled={!onPick}>
+        <button key={c.key} type="button" className={cx('col-b', c.hi && 'hi', sel === c.key && 'sel')} onClick={() => onPick?.(c.key)} aria-label={tr('{0}: spent {1}{2}', c.label, M.rp(c.out), showInc ? tr(', income {0}', M.rp(c.inc || 0)) : '')} disabled={!onPick}>
           <span className="col-bars">
             {showInc && <span className="col-in" style={{ height: h(c.inc || 0) }} />}
             <span className="col-out" style={{ height: h(c.out) }} />
@@ -110,7 +113,7 @@ export function AccRow({ a, onClick, right }: { a: M.Account; onClick?: () => vo
   return (
     <button className="li" onClick={onClick}>
       <AccIc a={a} />
-      <span className="li-main"><span className="li-title">{a.name}</span><span className="li-sub">{M.ACC_TYPES.find((t) => t.id === a.type)?.label}</span></span>
+      <span className="li-main"><span className="li-title">{a.name}</span><span className="li-sub">{M.accType(a.type)}</span></span>
       {right ?? <span className={cx('tx-amt tnum', b < 0 && 'neg')}>{a.type === 'credit' && b < 0 ? M.rp(-b) + ' owed' : M.rp(b)}</span>}
     </button>
   )
